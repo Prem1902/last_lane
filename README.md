@@ -22,4 +22,7 @@ npx cap add android
 npx cap sync android
 npx cap open android
 ```
+## Swapping in Custom `.glb` Models Later
+Place rigged `.glb` models (from Blender / Mixamo / asset packs) in `www/assets/models/` and wire their paths in [`www/js/models.js`](www/js/models.js) (`MODEL_SLOTS`). The gameplay hitboxes stay in exact 2D `(x, z)` space, so visuals upgrade independently without touching physics.
+
 Replace `_simulateModal()` inside `www/js/ads.js` with `@capacitor-community/admob` for real rewarded ads.

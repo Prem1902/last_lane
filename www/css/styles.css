@@ -183,12 +183,16 @@ body {
 .boss-hud {
   position: absolute;
   top: 64px;
-  left: 24px;
-  right: 24px;
+  left: 20px;
+  right: 20px;
   z-index: 12;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 6px 10px 7px;
+  border-radius: 12px;
+  background: rgba(12, 18, 24, 0.78);
+  border: 1px solid rgba(255, 92, 82, 0.42);
   pointer-events: none;
 }
 
@@ -198,16 +202,16 @@ body {
   font-size: 10.5px;
   font-weight: 900;
   letter-spacing: 0.08em;
-  color: #ff9c94;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  color: #ffb2ac;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
 .boss-track {
   width: 100%;
-  height: 14px;
+  height: 12px;
   border-radius: 999px;
-  background: rgba(12, 16, 20, 0.85);
-  border: 1px solid rgba(255, 92, 82, 0.5);
+  background: rgba(8, 12, 16, 0.9);
+  border: 1px solid rgba(255, 92, 82, 0.55);
   overflow: hidden;
 }
 
