@@ -16,7 +16,7 @@ export const WEAPONS = {
   rifle: {
     id: 'rifle',
     label: 'RIFLE',
-    color: '#ffd166',
+    color: '#8ef4ff',
     fireRate: 5.2,
     dmg: 1.0,
     pellets: 1,
@@ -29,7 +29,7 @@ export const WEAPONS = {
   shotgun: {
     id: 'shotgun',
     label: 'SHOTGUN',
-    color: '#ff9233',
+    color: '#ff9c42',
     fireRate: 2.35,
     dmg: 0.92,
     pellets: 5,
@@ -42,7 +42,7 @@ export const WEAPONS = {
   minigun: {
     id: 'minigun',
     label: 'MINIGUN',
-    color: '#52e0ff',
+    color: '#b8faff',
     fireRate: 11.5,
     dmg: 0.72,
     pellets: 1,
