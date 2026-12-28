@@ -358,6 +358,43 @@ export class LastLaneGame {
         this.scrollProps.push({ obj: b, zLimit: 20, zReset: -100 });
       });
     }
+
+    // Distant sweeping curved elevated overpass & concrete piers (iconic photo-1/2/3 bridge silhouette!)
+    const overMat = new THREE.MeshStandardMaterial({ color: '#9c988f', roughness: 0.9 });
+    const pierMat = new THREE.MeshStandardMaterial({ color: '#7d858c', roughness: 0.85 });
+    const railOverMat = new THREE.MeshStandardMaterial({ color: '#6b7278', roughness: 0.78 });
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4, 0.2, -56),
+      new THREE.Vector3(6, 2.2, -70),
+      new THREE.Vector3(24, 5.2, -78),
+      new THREE.Vector3(44, 7.6, -74),
+    ]);
+    const segs = 18;
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs;
+      const t1 = (i + 1) / segs;
+      const p0 = curve.getPoint(t0);
+      const p1 = curve.getPoint(t1);
+      const mid = p0.clone().add(p1).multiplyScalar(0.5);
+      const len = p0.distanceTo(p1) + 0.5;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.1, len), overMat);
+      deck.position.copy(mid);
+      deck.lookAt(p1);
+      this.scene.add(deck);
+
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.9, len), railOverMat);
+      rail.position.set(0, 0.75, 0);
+      const railL = rail.clone();
+      railL.position.x = -3.2;
+      rail.position.x = 3.2;
+      deck.add(rail, railL);
+
+      if (i % 4 === 2) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(1.5, mid.y + 15, 1.5), pierMat);
+        pier.position.set(mid.x, (mid.y - 15) / 2, mid.z);
+        this.scene.add(pier);
+      }
+    }
   }
 
   _initPools() {
@@ -425,14 +462,49 @@ export class LastLaneGame {
       new THREE.MeshStandardMaterial({ color: '#1f252b', roughness: 0.3, metalness: 0.68 }),
       maxS
     );
-    // Electric cyan-white muzzle flash cone (matches reference!)
-    const flashGeo = new THREE.ConeGeometry(0.24, 0.64, 6);
-    flashGeo.rotateX(-Math.PI / 2);
+    // Electric cyan-white additive starburst muzzle flare (vividly visible from rear camera!)
+    const fC = document.createElement('canvas');
+    fC.width = 64;
+    fC.height = 64;
+    const fc = fC.getContext('2d');
+    const fg = fc.createRadialGradient(32, 32, 2, 32, 32, 30);
+    fg.addColorStop(0.0, 'rgba(255,255,255,1)');
+    fg.addColorStop(0.32, 'rgba(130,245,255,0.95)');
+    fg.addColorStop(0.68, 'rgba(32,196,255,0.45)');
+    fg.addColorStop(1.0, 'rgba(0,160,255,0)');
+    fc.fillStyle = fg;
+    fc.fillRect(0, 0, 64, 64);
+    const fTex = new THREE.CanvasTexture(fC);
+    fTex.colorSpace = THREE.SRGBColorSpace;
+    const flashGeo = new THREE.PlaneGeometry(1.15, 1.15);
     this.soldierFlashes = new THREE.InstancedMesh(
       flashGeo,
-      new THREE.MeshBasicMaterial({ color: '#9cf7ff', transparent: true, opacity: 0.94 }),
+      new THREE.MeshBasicMaterial({
+        map: fTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
       maxS
     );
+
+    // Wide electric cyan gunfire wash hovering just ahead of squad front row
+    const washGeo = new THREE.PlaneGeometry(5.6, 2.5);
+    washGeo.rotateX(-Math.PI / 2);
+    this.gunfireWash = new THREE.Mesh(
+      washGeo,
+      new THREE.MeshBasicMaterial({
+        map: fTex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.gunfireWash.position.set(0, 0.22, -1.65);
+    this.scene.add(this.gunfireWash);
+
     this.soldierShadows = new THREE.InstancedMesh(shadowGeo, shadowMat, maxS);
 
     const soldierPools = [
@@ -557,57 +629,61 @@ export class LastLaneGame {
     this.bossStrapMat = new THREE.MeshStandardMaterial({ color: '#1f1b18', roughness: 0.55 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: '#ffe078' });
 
-    // Massive Muscular Shirtless Torso + Pecs + Abs
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.48, 1.45), this.bossSkinMat);
-    chest.position.y = 2.95;
-    const pecL = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.72, 0.42), this.bossSkinMat);
-    pecL.position.set(-0.58, 3.08, 0.68);
+    // Massive Muscular Shirtless Torso (sculpted rounded upper back, chest, pecs & abs!)
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 0.98, 1.56, 12), this.bossSkinMat);
+    chest.scale.set(1.0, 1.0, 0.72);
+    chest.position.y = 2.86;
+    const pecL = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), this.bossSkinMat);
+    pecL.scale.set(1.05, 0.78, 0.75);
+    pecL.position.set(-0.56, 3.04, 0.56);
     const pecR = pecL.clone();
-    pecR.position.x = 0.58;
-    const waist = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.92, 1.25), this.bossSkinMat);
-    waist.position.y = 2.02;
+    pecR.position.x = 0.56;
+    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.92, 0.95, 10), this.bossSkinMat);
+    waist.scale.set(1.0, 1.0, 0.78);
+    waist.position.y = 1.98;
 
     // Dark Leather X-Chest Harness Straps (matches photo-1/3!)
-    const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.9, 1.56), this.bossStrapMat);
+    const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.95, 1.62), this.bossStrapMat);
     strapL.position.set(-0.52, 2.75, 0.02);
     strapL.rotation.z = -0.34;
     const strapR = strapL.clone();
     strapR.position.x = 0.52;
     strapR.rotation.z = 0.34;
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.32, 1.38), this.bossStrapMat);
-    belt.position.y = 1.62;
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.32, 1.44), this.bossStrapMat);
+    belt.position.y = 1.58;
 
-    // Bulky Hunched Mutant Head (small relative to massive traps!)
-    const trap = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.58, 1.2), this.bossSkinMat);
-    trap.position.set(0, 3.76, -0.04);
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), this.bossSkinMat);
-    head.position.set(0, 3.92, 0.42);
+    // Sculpted Heavy Trapezius & Small Hunched Mutant Head
+    const trap = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), this.bossSkinMat);
+    trap.scale.set(1.18, 0.55, 0.85);
+    trap.position.set(0, 3.58, -0.08);
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 1), this.bossSkinMat);
+    head.position.set(0, 3.88, 0.44);
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.12), eyeMat);
-    eyeL.position.set(-0.2, 3.98, 0.98);
+    eyeL.position.set(-0.2, 3.94, 0.98);
     const eyeR = eyeL.clone();
     eyeR.position.x = 0.2;
 
-    // Massive Deltoid Shoulders & Hanging Muscular Arms
-    const shGeo = new THREE.SphereGeometry(0.68, 10, 8);
+    // Massive Rounded Deltoid Shoulders & Tapered Muscular Arms
+    const shGeo = new THREE.SphereGeometry(0.76, 12, 8);
     const shL = new THREE.Mesh(shGeo, this.bossSkinMat);
-    shL.position.set(-1.62, 3.3, 0.05);
+    shL.position.set(-1.58, 3.22, 0.05);
     const shR = shL.clone();
-    shR.position.x = 1.62;
+    shR.position.x = 1.58;
 
     this.bossArmL = new THREE.Group();
-    this.bossArmL.position.set(-1.72, 3.1, 0.08);
-    const bicepL = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.18, 0.72), this.bossSkinMat);
+    this.bossArmL.position.set(-1.68, 3.06, 0.08);
+    const bicepL = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.4, 1.2, 10), this.bossSkinMat);
     bicepL.position.y = -0.62;
-    const bandL = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.18, 0.8), this.bossStrapMat);
+    const bandL = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.2, 10), this.bossStrapMat);
     bandL.position.y = -0.58;
-    const foreL = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.12, 0.66), this.bossSkinMat);
-    foreL.position.set(0, -1.62, 0.18);
-    const fistL = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.56, 0.68), this.bossSkinMat);
-    fistL.position.set(0, -2.28, 0.24);
+    const foreL = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.34, 1.18, 10), this.bossSkinMat);
+    foreL.position.set(0, -1.62, 0.16);
+    const fistL = new THREE.Mesh(new THREE.IcosahedronGeometry(0.44, 0), this.bossSkinMat);
+    fistL.position.set(0, -2.26, 0.22);
     this.bossArmL.add(bicepL, bandL, foreL, fistL);
 
     this.bossArmR = this.bossArmL.clone();
-    this.bossArmR.position.x = 1.72;
+    this.bossArmR.position.x = 1.68;
 
     // Dark Torn Cargo Pants + Knee Pads + Bare Feet
     this.bossLegL = new THREE.Group();
@@ -1118,7 +1194,7 @@ export class LastLaneGame {
       }
     }
     this.recoil = 1.0;
-    this.muzzleTimer = 0.055;
+    this.muzzleTimer = 0.115;
     sfx.shoot(this.weaponId);
   }
 
@@ -1609,7 +1685,19 @@ export class LastLaneGame {
     this.soldierHeads.count = visCount;
     this.soldierVisors.count = visCount;
     this.soldierGuns.count = visCount;
-    this.soldierFlashes.count = this.muzzleTimer > 0 && this.screen === 'play' ? visCount : 0;
+    // Electric cyan gunfire wash hovering just ahead of squad front row
+    if (this.screen === 'play' && this.muzzleTimer > 0 && visCount > 0) {
+      this.gunfireWash.position.set(this.playerX, 0.25, GAME.PLAYER_Z - 1.55 - Math.min(1.1, visCount * 0.03));
+      const wScale = 0.55 + Math.min(1.25, visCount * 0.055);
+      this.gunfireWash.scale.set(wScale, 1, 0.8 + Math.random() * 0.35);
+      this.gunfireWash.material.opacity = clamp((this.muzzleTimer / 0.115) * 0.48, 0, 0.54);
+    } else {
+      this.gunfireWash.material.opacity = 0;
+    }
+
+    // Electric Cyan Muzzle Flash Starburst (tilted toward chase camera!)
+    const flashLimit = this.muzzleTimer > 0 && this.screen === 'play' ? visCount : 0;
+    this.soldierFlashes.count = flashLimit;
     this.soldierShadows.count = visCount;
 
     const kickZ = this.recoil * 0.14;
@@ -1678,12 +1766,12 @@ export class LastLaneGame {
       d.updateMatrix();
       this.soldierGuns.setMatrixAt(i, d.matrix);
 
-      // Electric Cyan Muzzle Flash Cone
-      if (this.soldierFlashes.count > 0) {
-        const fs = 0.75 + Math.random() * 0.6;
-        d.position.set(sx + 0.25, 0.64 + bob, sz - 0.92 - gunScaleZ * 0.12 + kickZ);
-        d.rotation.set(0, 0, Math.random() * Math.PI);
-        d.scale.set(fs, fs, fs * 1.1);
+      // Electric Cyan Muzzle Flash Starburst (angled toward chase camera for bold rear visibility!)
+      if (flashLimit > 0) {
+        const fs = 0.62 + Math.random() * 0.42;
+        d.position.set(sx + 0.25, 0.72 + bob, sz - 0.9 - gunScaleZ * 0.14 + kickZ);
+        d.rotation.set(-0.62, 0, Math.random() * Math.PI);
+        d.scale.set(fs, fs, 1);
         d.updateMatrix();
         this.soldierFlashes.setMatrixAt(i, d.matrix);
       }
