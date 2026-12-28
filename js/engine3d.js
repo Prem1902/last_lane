@@ -46,11 +46,11 @@ function drawGateCanvas(entry, gate) {
 
   if (gate.mode === 'mul') {
     if (gate.locked) {
-      ctx.font = '900 44px system-ui, sans-serif';
+      ctx.font = '900 34px system-ui, sans-serif';
       ctx.fillText(`×${gate.val} LOCKED`, w / 2, h / 2 - 20);
       ctx.fillStyle = '#ffe58f';
-      ctx.font = '800 32px system-ui, sans-serif';
-      ctx.fillText(`SHOOT: ${Math.ceil(gate.hpLeft)}`, w / 2, h / 2 + 28);
+      ctx.font = '800 26px system-ui, sans-serif';
+      ctx.fillText(`SHOOT: ${Math.ceil(gate.hpLeft)}`, w / 2, h / 2 + 24);
     } else {
       ctx.font = '900 76px system-ui, sans-serif';
       ctx.fillText(`×${gate.val}`, w / 2, h / 2 + 2);
@@ -187,23 +187,23 @@ export class LastLaneGame {
     this.renderer.toneMappingExposure = 1.06;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#3c556e');
-    this.scene.fog = new THREE.Fog('#9c7b66', 28, 86);
+    this.scene.background = new THREE.Color('#6b9fc9');
+    this.scene.fog = new THREE.Fog('#9abbd4', 36, 98);
 
-    // Warm sunset hemisphere + crisp low-angle sun (zero shadow-map overhead!)
-    const hemi = new THREE.HemisphereLight('#ffd8b5', '#2a3d4d', 1.25);
+    // Bright sunlit daylight hemisphere + strong crisp directional sunlight
+    const hemi = new THREE.HemisphereLight('#d6ecff', '#585c61', 1.35);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff0d2', 1.55);
-    sun.position.set(12, 22, 10);
+    const sun = new THREE.DirectionalLight('#fff6e5', 1.85);
+    sun.position.set(16, 28, 12);
     this.scene.add(sun);
 
-    const rim = new THREE.DirectionalLight('#7cc7ff', 0.45);
-    rim.position.set(-10, 8, -14);
+    const rim = new THREE.DirectionalLight('#8ad0ff', 0.48);
+    rim.position.set(-14, 10, -10);
     this.scene.add(rim);
 
     // Camera framed behind and above squad for crisp Last Z vanishing-point view
-    this.camera = new THREE.PerspectiveCamera(48, 9 / 16, 0.5, 130);
+    this.camera = new THREE.PerspectiveCamera(48, 9 / 16, 0.5, 140);
     this.camera.position.set(0, 10.6, 13.8);
     this.camera.lookAt(0, 1.2, -13);
 
@@ -212,31 +212,62 @@ export class LastLaneGame {
     this.scene.add(this.gateGroup);
     this.scene.add(this.barrelGroup);
 
+    // Bright daytime sky gradient matching fog #9abbd4 at horizon
+    const skyC = document.createElement('canvas');
+    skyC.width = 4;
+    skyC.height = 256;
+    const sc = skyC.getContext('2d');
+    const sg = sc.createLinearGradient(0, 0, 0, 256);
+    sg.addColorStop(0.0, '#447eb0');
+    sg.addColorStop(0.52, '#73a6cf');
+    sg.addColorStop(0.8, '#9abbd4');
+    sg.addColorStop(1.0, '#9abbd4');
+    sc.fillStyle = sg;
+    sc.fillRect(0, 0, 4, 256);
+    const skyTex = new THREE.CanvasTexture(skyC);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    const skyPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(240, 105),
+      new THREE.MeshBasicMaterial({ map: skyTex, fog: false, depthWrite: false })
+    );
+    skyPlane.position.set(0, 24, -112);
+    this.scene.add(skyPlane);
+
+    this.recoil = 0;
+    this.muzzleTimer = 0;
+
     this._resize();
   }
 
   _initEnvironment() {
-    // Ground asphalt texture with lane stripes
+    // Sunlit pale warm concrete highway asphalt (matches reference screenshots!)
     const roadCanvas = document.createElement('canvas');
     roadCanvas.width = 512;
     roadCanvas.height = 512;
     const rc = roadCanvas.getContext('2d');
-    rc.fillStyle = '#363f47';
+    rc.fillStyle = '#aba69c';
     rc.fillRect(0, 0, 512, 512);
-    // Asphalt speckle
-    for (let i = 0; i < 1200; i++) {
+    // Subtle concrete wear / grit speckle
+    for (let i = 0; i < 1600; i++) {
       const a = Math.random() * 0.08;
-      rc.fillStyle = Math.random() < 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a + 0.04})`;
-      rc.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+      rc.fillStyle = Math.random() < 0.5 ? `rgba(255,250,240,${a})` : `rgba(55,52,48,${a + 0.03})`;
+      rc.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
     }
-    // Side white shoulder lines
-    rc.fillStyle = '#d9dfe5';
-    rc.fillRect(16, 0, 10, 512);
-    rc.fillRect(486, 0, 10, 512);
-    // Dashed center divider
-    rc.fillStyle = '#f5c242';
+    // Tire track lanes
+    rc.fillStyle = 'rgba(70,66,60,0.12)';
+    rc.fillRect(92, 0, 34, 512);
+    rc.fillRect(156, 0, 34, 512);
+    rc.fillRect(322, 0, 34, 512);
+    rc.fillRect(386, 0, 34, 512);
+    // Solid yellow left line + crisp white edge
+    rc.fillStyle = '#e0b83e';
+    rc.fillRect(22, 0, 11, 512);
+    rc.fillStyle = '#dedad2';
+    rc.fillRect(482, 0, 10, 512);
+    // Subtle dashed centerline
+    rc.fillStyle = 'rgba(240,204,88,0.8)';
     for (let y = 0; y < 512; y += 128) {
-      rc.fillRect(250, y + 18, 12, 72);
+      rc.fillRect(251, y + 18, 10, 68);
     }
     const roadTex = new THREE.CanvasTexture(roadCanvas);
     roadTex.wrapS = THREE.RepeatWrapping;
@@ -247,50 +278,66 @@ export class LastLaneGame {
 
     const roadMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(GAME.ROAD_HALF_W * 2 + 0.9, 165),
-      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92, metalness: 0.02 })
     );
     roadMesh.rotation.x = -Math.PI / 2;
     roadMesh.position.set(0, 0, -62);
     this.scene.add(roadMesh);
 
-    // Side chasm valley plane
+    // Bright sea-blue valley backdrop below elevated highway
     const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 240),
-      new THREE.MeshBasicMaterial({ color: '#243847' })
+      new THREE.PlaneGeometry(260, 240),
+      new THREE.MeshBasicMaterial({ color: '#4f7fa3' })
     );
     water.rotation.x = -Math.PI / 2;
-    water.position.set(0, -10, -62);
+    water.position.set(0, -14, -62);
     this.scene.add(water);
 
-    // Concrete guardrails + warning strips
-    const railGeo = new THREE.BoxGeometry(0.62, 0.9, 165);
-    const railMat = new THREE.MeshStandardMaterial({ color: '#b4bcc2', roughness: 0.78 });
-    [-GAME.ROAD_HALF_W - 0.55, GAME.ROAD_HALF_W + 0.55].forEach((x) => {
-      const r = new THREE.Mesh(railGeo, railMat);
-      r.position.set(x, 0.45, -62);
-      this.scene.add(r);
-    });
+    // Concrete right guardrail & left elevated bridge curb
+    const railGeo = new THREE.BoxGeometry(0.62, 0.95, 165);
+    const railMat = new THREE.MeshStandardMaterial({ color: '#8f9396', roughness: 0.8 });
+    const rightRail = new THREE.Mesh(railGeo, railMat);
+    rightRail.position.set(GAME.ROAD_HALF_W + 0.55, 0.47, -62);
+    this.scene.add(rightRail);
 
-    // Scrolling roadside props: light poles + striped bollards + ruined skyscrapers
+    const leftCurb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 165), railMat);
+    leftCurb.position.set(-GAME.ROAD_HALF_W - 0.52, 0.36, -62);
+    this.scene.add(leftCurb);
+
+    // Blue modular side barrier panels on left (signature Last Z reference detail!)
     this.scrollProps = [];
-    const poleMat = new THREE.MeshStandardMaterial({ color: '#45515c', roughness: 0.65 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: '#ffe3a8' });
-    const bldColors = ['#334352', '#3d4a57', '#2b3946', '#464e57'];
+    const bluePanelMat = new THREE.MeshStandardMaterial({ color: '#2b86de', roughness: 0.42, metalness: 0.1 });
+    const blueDarkMat = new THREE.MeshStandardMaterial({ color: '#1b5594', roughness: 0.55 });
+    for (let i = 0; i < 36; i++) {
+      const z = -98 + i * 3.3;
+      const panel = new THREE.Group();
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 0.35), bluePanelMat);
+      slab.position.set(0, 0.65, 0);
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.7), blueDarkMat);
+      brace.position.set(0, 1.32, 0);
+      panel.add(slab, brace);
+      panel.position.set(-GAME.ROAD_HALF_W - 1.8, -0.05, z);
+      this.scene.add(panel);
+      this.scrollProps.push({ obj: panel, zLimit: 18, zReset: -101 });
+    }
+
+    // Bridge concrete support piers & sunlit distant city skyline
+    const poleMat = new THREE.MeshStandardMaterial({ color: '#586169', roughness: 0.65 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: '#f5f2e8' });
+    const bldColors = ['#7c90a1', '#8d9ba6', '#6b8091', '#9aa3ab'];
     for (let i = 0; i < 14; i++) {
       const z = -95 + i * 8.5;
-      [-1, 1].forEach((side) => {
-        const g = new THREE.Group();
-        const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.4, 0.18), poleMat);
-        pole.position.y = 2.2;
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.14), poleMat);
-        arm.position.set(-side * 0.45, 4.35, 0);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.22), lampMat);
-        lamp.position.set(-side * 0.78, 4.24, 0);
-        g.add(pole, arm, lamp);
-        g.position.set(side * (GAME.ROAD_HALF_W + 0.68), 0, z);
-        this.scene.add(g);
-        this.scrollProps.push({ obj: g, zLimit: 18, zReset: -101 });
-      });
+      const g = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.4, 0.18), poleMat);
+      pole.position.y = 2.2;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.14), poleMat);
+      arm.position.set(-0.45, 4.35, 0);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.22), lampMat);
+      lamp.position.set(-0.78, 4.24, 0);
+      g.add(pole, arm, lamp);
+      g.position.set(GAME.ROAD_HALF_W + 0.68, 0, z);
+      this.scene.add(g);
+      this.scrollProps.push({ obj: g, zLimit: 18, zReset: -101 });
     }
 
     for (let i = 0; i < 16; i++) {
@@ -315,7 +362,7 @@ export class LastLaneGame {
 
   _initPools() {
     // Ground blob shadow shared pool
-    const shadowGeo = new THREE.CircleGeometry(0.48, 12);
+    const shadowGeo = new THREE.CircleGeometry(0.52, 12);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
       color: '#000000',
@@ -324,25 +371,88 @@ export class LastLaneGame {
       depthWrite: false,
     });
 
-    // Squad Soldiers (InstancedMesh: torso, head/helmet, rifle, shadow)
-    const sBodyGeo = new THREE.BoxGeometry(0.42, 0.62, 0.28);
-    const sBodyMat = new THREE.MeshStandardMaterial({ color: '#2b8cff', roughness: 0.48 });
-    this.soldierBodies = new THREE.InstancedMesh(sBodyGeo, sBodyMat, GAME.MAX_VISIBLE_SOLDIERS);
+    // === SQUAD SOLDIERS (lime-olive exosuit + dark harness + electric cyan muzzle flash) ===
+    const maxS = GAME.MAX_VISIBLE_SOLDIERS;
+    // Legs + boots
+    this.soldierLegL = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.15, 0.38, 0.16),
+      new THREE.MeshStandardMaterial({ color: '#708c20', roughness: 0.62 }),
+      maxS
+    );
+    this.soldierLegR = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.15, 0.38, 0.16),
+      new THREE.MeshStandardMaterial({ color: '#708c20', roughness: 0.62 }),
+      maxS
+    );
+    // Lime-olive armored chest rig
+    this.soldierBodies = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.46, 0.48, 0.3),
+      new THREE.MeshStandardMaterial({ color: '#99bf26', roughness: 0.4, metalness: 0.14 }),
+      maxS
+    );
+    // Black tactical backpack / harness (pops hard from chase camera!)
+    this.soldierPacks = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.32, 0.36, 0.18),
+      new THREE.MeshStandardMaterial({ color: '#1b2024', roughness: 0.52, metalness: 0.25 }),
+      maxS
+    );
+    // Shoulder pauldrons / arms
+    this.soldierShL = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.16, 0.3, 0.16),
+      new THREE.MeshStandardMaterial({ color: '#a5cc2d', roughness: 0.42 }),
+      maxS
+    );
+    this.soldierShR = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.16, 0.3, 0.18),
+      new THREE.MeshStandardMaterial({ color: '#a5cc2d', roughness: 0.42 }),
+      maxS
+    );
+    // Dark olive tactical helmet
+    this.soldierHeads = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.21, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#3b471d', roughness: 0.42, metalness: 0.2 }),
+      maxS
+    );
+    // Helmet brim / cyan comms visor
+    this.soldierVisors = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.35, 0.08, 0.28),
+      new THREE.MeshStandardMaterial({ color: '#7cf4ff', roughness: 0.2, metalness: 0.5, emissive: '#1e7894', emissiveIntensity: 0.65 }),
+      maxS
+    );
+    // Heavy rotary gun / weapon barrel
+    this.soldierGuns = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.15, 0.16, 0.84),
+      new THREE.MeshStandardMaterial({ color: '#1f252b', roughness: 0.3, metalness: 0.68 }),
+      maxS
+    );
+    // Electric cyan-white muzzle flash cone (matches reference!)
+    const flashGeo = new THREE.ConeGeometry(0.24, 0.64, 6);
+    flashGeo.rotateX(-Math.PI / 2);
+    this.soldierFlashes = new THREE.InstancedMesh(
+      flashGeo,
+      new THREE.MeshBasicMaterial({ color: '#9cf7ff', transparent: true, opacity: 0.94 }),
+      maxS
+    );
+    this.soldierShadows = new THREE.InstancedMesh(shadowGeo, shadowMat, maxS);
 
-    const sHeadGeo = new THREE.BoxGeometry(0.32, 0.3, 0.32);
-    const sHeadMat = new THREE.MeshStandardMaterial({ color: '#1b4f91', roughness: 0.5 });
-    this.soldierHeads = new THREE.InstancedMesh(sHeadGeo, sHeadMat, GAME.MAX_VISIBLE_SOLDIERS);
-
-    const sGunGeo = new THREE.BoxGeometry(0.11, 0.12, 0.62);
-    const sGunMat = new THREE.MeshStandardMaterial({ color: '#23282e', roughness: 0.38, metalness: 0.45 });
-    this.soldierGuns = new THREE.InstancedMesh(sGunGeo, sGunMat, GAME.MAX_VISIBLE_SOLDIERS);
-
-    this.soldierShadows = new THREE.InstancedMesh(shadowGeo, shadowMat, GAME.MAX_VISIBLE_SOLDIERS);
-    this.soldierBodies.count = 0;
-    this.soldierHeads.count = 0;
-    this.soldierGuns.count = 0;
-    this.soldierShadows.count = 0;
-    this.scene.add(this.soldierBodies, this.soldierHeads, this.soldierGuns, this.soldierShadows);
+    const soldierPools = [
+      this.soldierLegL,
+      this.soldierLegR,
+      this.soldierBodies,
+      this.soldierPacks,
+      this.soldierShL,
+      this.soldierShR,
+      this.soldierHeads,
+      this.soldierVisors,
+      this.soldierGuns,
+      this.soldierFlashes,
+      this.soldierShadows,
+    ];
+    soldierPools.forEach((m) => {
+      m.count = 0;
+      m.frustumCulled = false;
+      this.scene.add(m);
+    });
 
     // Shield ring visual for Revive invulnerability
     this.shieldRing = new THREE.Mesh(
@@ -355,85 +465,175 @@ export class LastLaneGame {
     this.scene.add(this.shieldRing);
 
     // Bullets pool
-    const bulGeo = new THREE.BoxGeometry(0.14, 0.14, 0.68);
+    const bulGeo = new THREE.BoxGeometry(0.14, 0.14, 0.76);
     const bulMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     this.bulletMesh = new THREE.InstancedMesh(bulGeo, bulMat, GAME.MAX_BULLETS);
     this.bulletMesh.count = 0;
+    this.bulletMesh.frustumCulled = false;
     this.scene.add(this.bulletMesh);
 
-    // Zombies pool (body + head + shadow)
-    const zBodyGeo = new THREE.BoxGeometry(0.48, 0.72, 0.34);
-    const zBodyMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72 });
-    this.zombieBodies = new THREE.InstancedMesh(zBodyGeo, zBodyMat, GAME.MAX_ZOMBIES);
+    // === ZOMBIES (hunched articulated shamblers / runners / armored brutes) ===
+    const maxZ = GAME.MAX_ZOMBIES;
+    this.zombieLegL = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.15, 0.36, 0.17),
+      new THREE.MeshStandardMaterial({ color: '#272c30', roughness: 0.85 }),
+      maxZ
+    );
+    this.zombieLegR = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.15, 0.36, 0.17),
+      new THREE.MeshStandardMaterial({ color: '#272c30', roughness: 0.85 }),
+      maxZ
+    );
+    this.zombieBodies = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.5, 0.54, 0.32),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.74 }),
+      maxZ
+    );
+    // Outstretched grasping zombie arms!
+    this.zombieArmL = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.13, 0.14, 0.54),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }),
+      maxZ
+    );
+    this.zombieArmR = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.13, 0.14, 0.54),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }),
+      maxZ
+    );
+    // Sculpted low-poly skull/head
+    this.zombieHeads = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(0.22, 1),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68 }),
+      maxZ
+    );
+    // Glowing menace eyes facing the squad
+    this.zombieEyes = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.24, 0.06, 0.08),
+      new THREE.MeshBasicMaterial({ color: '#ffe04d' }),
+      maxZ
+    );
+    this.zombieShadows = new THREE.InstancedMesh(shadowGeo, shadowMat, maxZ);
 
-    const zHeadGeo = new THREE.BoxGeometry(0.36, 0.34, 0.34);
-    const zHeadMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68 });
-    this.zombieHeads = new THREE.InstancedMesh(zHeadGeo, zHeadMat, GAME.MAX_ZOMBIES);
-
-    this.zombieShadows = new THREE.InstancedMesh(shadowGeo, shadowMat, GAME.MAX_ZOMBIES);
-    this.zombieBodies.count = 0;
-    this.zombieHeads.count = 0;
-    this.zombieShadows.count = 0;
-    this.scene.add(this.zombieBodies, this.zombieHeads, this.zombieShadows);
+    const zombiePools = [
+      this.zombieLegL,
+      this.zombieLegR,
+      this.zombieBodies,
+      this.zombieArmL,
+      this.zombieArmR,
+      this.zombieHeads,
+      this.zombieEyes,
+      this.zombieShadows,
+    ];
+    zombiePools.forEach((m) => {
+      m.count = 0;
+      m.frustumCulled = false;
+      this.scene.add(m);
+    });
 
     // Chunk particles pool
     const ptGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
     const ptMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     this.particleMesh = new THREE.InstancedMesh(ptGeo, ptMat, GAME.MAX_PARTICLES);
     this.particleMesh.count = 0;
+    this.particleMesh.frustumCulled = false;
     this.scene.add(this.particleMesh);
-    [
-      this.soldierBodies,
-      this.soldierHeads,
-      this.soldierGuns,
-      this.soldierShadows,
-      this.bulletMesh,
-      this.zombieBodies,
-      this.zombieHeads,
-      this.zombieShadows,
-      this.particleMesh,
-    ].forEach((m) => {
-      m.frustumCulled = false;
-    });
   }
 
   _initBossModel() {
     const g = new THREE.Group();
-    const armorMat = new THREE.MeshStandardMaterial({ color: '#2b3137', roughness: 0.52, metalness: 0.35 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: '#5f8f56', roughness: 0.75 });
-    const glowMat = new THREE.MeshBasicMaterial({ color: '#ff5247' });
+    this.bossSkinMat = new THREE.MeshStandardMaterial({
+      color: '#c98a63',
+      roughness: 0.62,
+      metalness: 0.05,
+      emissive: '#000000',
+      emissiveIntensity: 0,
+    });
+    this.bossPantsMat = new THREE.MeshStandardMaterial({
+      color: '#2d3136',
+      roughness: 0.78,
+      emissive: '#000000',
+      emissiveIntensity: 0,
+    });
+    this.bossStrapMat = new THREE.MeshStandardMaterial({ color: '#1f1b18', roughness: 0.55 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: '#ffe078' });
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.5, 1.35), armorMat);
-    torso.position.y = 2.15;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.05, 1.05), skinMat);
-    head.position.set(0, 3.85, 0.08);
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.15), glowMat);
-    eyeL.position.set(-0.26, 3.92, 0.6);
+    // Massive Muscular Shirtless Torso + Pecs + Abs
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.48, 1.45), this.bossSkinMat);
+    chest.position.y = 2.95;
+    const pecL = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.72, 0.42), this.bossSkinMat);
+    pecL.position.set(-0.58, 3.08, 0.68);
+    const pecR = pecL.clone();
+    pecR.position.x = 0.58;
+    const waist = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.92, 1.25), this.bossSkinMat);
+    waist.position.y = 2.02;
+
+    // Dark Leather X-Chest Harness Straps (matches photo-1/3!)
+    const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.9, 1.56), this.bossStrapMat);
+    strapL.position.set(-0.52, 2.75, 0.02);
+    strapL.rotation.z = -0.34;
+    const strapR = strapL.clone();
+    strapR.position.x = 0.52;
+    strapR.rotation.z = 0.34;
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.32, 1.38), this.bossStrapMat);
+    belt.position.y = 1.62;
+
+    // Bulky Hunched Mutant Head (small relative to massive traps!)
+    const trap = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.58, 1.2), this.bossSkinMat);
+    trap.position.set(0, 3.76, -0.04);
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), this.bossSkinMat);
+    head.position.set(0, 3.92, 0.42);
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.12), eyeMat);
+    eyeL.position.set(-0.2, 3.98, 0.98);
     const eyeR = eyeL.clone();
-    eyeR.position.x = 0.26;
-    const shL = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.9, 1.15), new THREE.MeshStandardMaterial({ color: '#9c2d35', roughness: 0.5 }));
-    shL.position.set(-1.5, 2.9, 0);
+    eyeR.position.x = 0.2;
+
+    // Massive Deltoid Shoulders & Hanging Muscular Arms
+    const shGeo = new THREE.SphereGeometry(0.68, 10, 8);
+    const shL = new THREE.Mesh(shGeo, this.bossSkinMat);
+    shL.position.set(-1.62, 3.3, 0.05);
     const shR = shL.clone();
-    shR.position.x = 1.5;
+    shR.position.x = 1.62;
 
-    this.bossArmL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.9, 0.65), skinMat);
-    this.bossArmL.position.set(-1.55, 1.75, 0.38);
+    this.bossArmL = new THREE.Group();
+    this.bossArmL.position.set(-1.72, 3.1, 0.08);
+    const bicepL = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.18, 0.72), this.bossSkinMat);
+    bicepL.position.y = -0.62;
+    const bandL = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.18, 0.8), this.bossStrapMat);
+    bandL.position.y = -0.58;
+    const foreL = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.12, 0.66), this.bossSkinMat);
+    foreL.position.set(0, -1.62, 0.18);
+    const fistL = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.56, 0.68), this.bossSkinMat);
+    fistL.position.set(0, -2.28, 0.24);
+    this.bossArmL.add(bicepL, bandL, foreL, fistL);
+
     this.bossArmR = this.bossArmL.clone();
-    this.bossArmR.position.x = 1.55;
+    this.bossArmR.position.x = 1.72;
 
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.1, 0.8), armorMat);
-    legL.position.set(-0.6, 0.55, 0);
-    const legR = legL.clone();
-    legR.position.x = 0.6;
+    // Dark Torn Cargo Pants + Knee Pads + Bare Feet
+    this.bossLegL = new THREE.Group();
+    this.bossLegL.position.set(-0.62, 1.5, 0);
+    const thighL = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.15, 0.92), this.bossPantsMat);
+    thighL.position.y = -0.56;
+    const kneeL = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.28), this.bossStrapMat);
+    kneeL.position.set(0, -0.92, 0.48);
+    const footL = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.28, 0.96), this.bossSkinMat);
+    footL.position.set(0, -1.28, 0.18);
+    this.bossLegL.add(thighL, kneeL, footL);
+
+    this.bossLegR = this.bossLegL.clone();
+    this.bossLegR.position.x = 0.62;
 
     const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(2.2, 20),
-      new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.38, depthWrite: false })
+      new THREE.CircleGeometry(2.55, 22),
+      new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.42, depthWrite: false })
     );
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.03;
 
-    g.add(torso, head, eyeL, eyeR, shL, shR, this.bossArmL, this.bossArmR, legL, legR, shadow);
+    g.add(
+      chest, pecL, pecR, waist, strapL, strapR, belt, trap, head, eyeL, eyeR,
+      shL, shR, this.bossArmL, this.bossArmR, this.bossLegL, this.bossLegR, shadow
+    );
     g.visible = false;
     this.bossMesh = g;
     this.scene.add(g);
@@ -712,39 +912,91 @@ export class LastLaneGame {
 
   _spawnBarrel(ev) {
     const grp = new THREE.Group();
-    const color =
-      ev.kind === 'tnt' ? '#e03e3e' : ev.kind === 'squad' ? '#2589ff' : '#d98a2b';
-    const cyl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.76, 0.76, 1.38, 12),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.22 })
-    );
-    cyl.position.y = 0.69;
+    let hitMat = null;
 
-    const rimMat = new THREE.MeshStandardMaterial({ color: '#2b3238', roughness: 0.4, metalness: 0.6 });
-    const rimT = new THREE.Mesh(new THREE.TorusGeometry(0.77, 0.06, 6, 16), rimMat);
-    rimT.rotation.x = Math.PI / 2;
-    rimT.position.y = 1.24;
-    const rimB = rimT.clone();
-    rimB.position.y = 0.16;
+    if (ev.kind === 'tnt') {
+      hitMat = new THREE.MeshStandardMaterial({ color: '#e03e3e', roughness: 0.45, metalness: 0.22 });
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 1.38, 12), hitMat);
+      cyl.position.y = 0.69;
+      const rimMat = new THREE.MeshStandardMaterial({ color: '#2b3238', roughness: 0.4, metalness: 0.6 });
+      const rimT = new THREE.Mesh(new THREE.TorusGeometry(0.77, 0.06, 6, 16), rimMat);
+      rimT.rotation.x = Math.PI / 2;
+      rimT.position.y = 1.24;
+      const rimB = rimT.clone();
+      rimB.position.y = 0.16;
+      grp.add(cyl, rimT, rimB);
+    } else {
+      // Stacked black rubber tire barricade (exact nod to photo-1 & photo-2!)
+      hitMat = new THREE.MeshStandardMaterial({
+        color: '#232629',
+        roughness: 0.85,
+        metalness: 0.08,
+        emissive: '#000000',
+        emissiveIntensity: 0,
+      });
+      const tireGeo = new THREE.TorusGeometry(0.46, 0.22, 8, 14);
+      [-0.68, 0, 0.68].forEach((tx) => {
+        const tire = new THREE.Mesh(tireGeo, hitMat);
+        tire.rotation.y = Math.PI / 2;
+        tire.position.set(tx, 0.68, 0);
+        grp.add(tire);
+      });
+
+      // Miniature floating reward model perched above the tire wall
+      const topProp = new THREE.Group();
+      topProp.position.set(0, 1.85, 0);
+      if (ev.kind === 'weapon') {
+        // Yellow Twin-Barrel Turret silhouette
+        const yMat = new THREE.MeshStandardMaterial({ color: '#e6b843', roughness: 0.35, metalness: 0.35 });
+        const dMat = new THREE.MeshStandardMaterial({ color: '#2c3238', roughness: 0.45, metalness: 0.5 });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.22, 0.9), yMat);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.52, 0.72), yMat);
+        head.position.y = 0.38;
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.86), dMat);
+        b1.position.set(-0.2, 0.42, 0.58);
+        const b2 = b1.clone();
+        b2.position.x = 0.2;
+        topProp.add(base, head, b1, b2);
+      } else {
+        // Armored 6x6 Squad APC silhouette
+        const gMat = new THREE.MeshStandardMaterial({ color: '#5f8a52', roughness: 0.55 });
+        const wMat = new THREE.MeshStandardMaterial({ color: '#1b1f23', roughness: 0.8 });
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.48, 0.82), gMat);
+        hull.position.y = 0.3;
+        const turret = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.28, 0.55), gMat);
+        turret.position.set(0.1, 0.65, 0);
+        [-0.48, 0, 0.48].forEach((wx) => {
+          [-0.44, 0.44].forEach((wz) => {
+            const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 10), wMat);
+            wh.rotation.x = Math.PI / 2;
+            wh.position.set(wx, 0.16, wz);
+            topProp.add(wh);
+          });
+        });
+        topProp.add(hull, turret);
+      }
+      grp.add(topProp);
+    }
 
     const labelEntry = makeTextTexture(256, 128);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelEntry.tex, transparent: true }));
-    sprite.scale.set(2.3, 1.15, 1);
-    sprite.position.set(0, 2.15, 0);
+    sprite.scale.set(2.35, 1.15, 1);
+    sprite.position.set(0, ev.kind === 'tnt' ? 2.15 : 0.72, ev.kind === 'tnt' ? 0 : 0.72);
 
-    grp.add(cyl, rimT, rimB, sprite);
+    grp.add(sprite);
     grp.position.set(ev.x, 0, GAME.SPAWN_Z);
     this.barrelGroup.add(grp);
 
     const barrel = {
       x: ev.x,
       z: GAME.SPAWN_Z,
-      r: 0.92,
+      r: 1.05,
       kind: ev.kind,
       value: ev.value,
       hp: ev.hp,
       maxHp: ev.hp,
       pop: 0,
+      hitMat,
       labelEntry,
       mesh: grp,
       alive: true,
@@ -865,6 +1117,8 @@ export class LastLaneGame {
         });
       }
     }
+    this.recoil = 1.0;
+    this.muzzleTimer = 0.055;
     sfx.shoot(this.weaponId);
   }
 
@@ -1055,6 +1309,8 @@ export class LastLaneGame {
   _update(dt) {
     this.time += dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.9);
+    if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt * 9.5);
+    if (this.muzzleTimer > 0) this.muzzleTimer = Math.max(0, this.muzzleTimer - dt);
     if (this.redFlash > 0) this.redFlash = Math.max(0, this.redFlash - dt * 1.6);
     if (this.blueFlash > 0) this.blueFlash = Math.max(0, this.blueFlash - dt * 1.6);
     if (this.contactCooldown > 0) this.contactCooldown = Math.max(0, this.contactCooldown - dt);
@@ -1154,6 +1410,10 @@ export class LastLaneGame {
       const b = this.barrels[i];
       b.z += activeScroll * dt;
       if (b.pop > 0) b.pop = Math.max(0, b.pop - dt * 7);
+      if (b.hitMat && b.kind !== 'tnt') {
+        b.hitMat.emissive.set('#e03028');
+        b.hitMat.emissiveIntensity = b.pop * 0.95;
+      }
       const sc = 1 + b.pop * 0.15;
       b.mesh.position.set(b.x, 0, b.z);
       b.mesh.scale.set(sc, sc, sc);
@@ -1338,53 +1598,129 @@ export class LastLaneGame {
     const d = this._dummy;
     const c = this._color;
 
-    // 1. Soldiers in neat sunflower cluster
+    // 1. Squad Soldiers — articulated running stride, black tactical pack, pauldrons, visor, heavy rotary gun, cyan muzzle flash
     const visCount = Math.min(GAME.MAX_VISIBLE_SOLDIERS, Math.max(0, Math.floor(this.squad)));
+    this.soldierLegL.count = visCount;
+    this.soldierLegR.count = visCount;
     this.soldierBodies.count = visCount;
+    this.soldierPacks.count = visCount;
+    this.soldierShL.count = visCount;
+    this.soldierShR.count = visCount;
     this.soldierHeads.count = visCount;
+    this.soldierVisors.count = visCount;
     this.soldierGuns.count = visCount;
+    this.soldierFlashes.count = this.muzzleTimer > 0 && this.screen === 'play' ? visCount : 0;
     this.soldierShadows.count = visCount;
+
+    const kickZ = this.recoil * 0.14;
+    const gunScaleZ = this.weaponId === 'minigun' ? 1.25 : this.weaponId === 'rocket' ? 1.38 : this.weaponId === 'shotgun' ? 1.05 : 1.0;
+
     for (let i = 0; i < visCount; i++) {
       const ang = i * 2.39996;
-      const rad = i === 0 ? 0 : Math.sqrt(i) * 0.34;
-      const sx = clamp(this.playerX + Math.cos(ang) * rad, -GAME.ROAD_HALF_W + 0.35, GAME.ROAD_HALF_W - 0.35);
-      const sz = GAME.PLAYER_Z + Math.sin(ang) * rad * 0.72;
-      const bob = Math.abs(Math.sin(this.time * 13 + i * 0.9)) * 0.12;
+      const rad = i === 0 ? 0 : Math.sqrt(i) * 0.42;
+      const sx = clamp(this.playerX + Math.cos(ang) * rad, -GAME.ROAD_HALF_W + 0.42, GAME.ROAD_HALF_W - 0.42);
+      const sz = GAME.PLAYER_Z + Math.sin(ang) * rad * 0.78;
+      const t = this.time * 14 + i * 1.1;
+      const stride = Math.sin(t) * 0.52;
+      const bob = Math.abs(Math.sin(t)) * 0.08;
 
-      d.position.set(sx, 0.52 + bob, sz);
-      d.rotation.set(0, 0, Math.sin(this.time * 13 + i) * 0.05);
+      // Legs
+      d.position.set(sx - 0.12, 0.2 + Math.max(0, stride) * 0.05, sz + stride * 0.12);
+      d.rotation.set(-stride * 0.7, 0, 0);
+      d.scale.set(1, 1, 1);
+      d.updateMatrix();
+      this.soldierLegL.setMatrixAt(i, d.matrix);
+
+      d.position.set(sx + 0.12, 0.2 + Math.max(0, -stride) * 0.05, sz - stride * 0.12);
+      d.rotation.set(stride * 0.7, 0, 0);
+      d.updateMatrix();
+      this.soldierLegR.setMatrixAt(i, d.matrix);
+
+      // Torso (slight forward combat lean)
+      d.position.set(sx, 0.62 + bob, sz);
+      d.rotation.set(-0.08, 0, Math.sin(t) * 0.04);
       d.scale.set(1, 1, 1);
       d.updateMatrix();
       this.soldierBodies.setMatrixAt(i, d.matrix);
 
-      d.position.set(sx, 0.98 + bob, sz);
+      // Black tactical backpack (faces chase camera!)
+      d.position.set(sx, 0.64 + bob, sz + 0.2);
+      d.rotation.set(-0.08, 0, 0);
+      d.updateMatrix();
+      this.soldierPacks.setMatrixAt(i, d.matrix);
+
+      // Shoulders / Arms
+      d.position.set(sx - 0.29, 0.68 + bob, sz - 0.04);
+      d.rotation.set(0.32, 0, 0.12);
+      d.updateMatrix();
+      this.soldierShL.setMatrixAt(i, d.matrix);
+
+      d.position.set(sx + 0.29, 0.68 + bob, sz - 0.08);
+      d.rotation.set(0.42, 0, -0.12);
+      d.updateMatrix();
+      this.soldierShR.setMatrixAt(i, d.matrix);
+
+      // Rounded Helmet
+      d.position.set(sx, 1.04 + bob, sz - 0.02);
       d.rotation.set(0, 0, 0);
       d.updateMatrix();
       this.soldierHeads.setMatrixAt(i, d.matrix);
 
-      d.position.set(sx + 0.24, 0.62 + bob, sz - 0.25);
+      // Cyan tactical visor band
+      d.position.set(sx, 1.04 + bob, sz - 0.09);
+      d.updateMatrix();
+      this.soldierVisors.setMatrixAt(i, d.matrix);
+
+      // Heavy Weapon with recoil kick
+      d.position.set(sx + 0.25, 0.64 + bob, sz - 0.36 + kickZ);
+      d.rotation.set(0, 0, 0);
+      d.scale.set(1, 1, gunScaleZ);
       d.updateMatrix();
       this.soldierGuns.setMatrixAt(i, d.matrix);
 
+      // Electric Cyan Muzzle Flash Cone
+      if (this.soldierFlashes.count > 0) {
+        const fs = 0.75 + Math.random() * 0.6;
+        d.position.set(sx + 0.25, 0.64 + bob, sz - 0.92 - gunScaleZ * 0.12 + kickZ);
+        d.rotation.set(0, 0, Math.random() * Math.PI);
+        d.scale.set(fs, fs, fs * 1.1);
+        d.updateMatrix();
+        this.soldierFlashes.setMatrixAt(i, d.matrix);
+      }
+
+      // Shadow blob
       d.position.set(sx, 0.03, sz);
-      d.scale.set(0.85, 1, 0.85);
+      d.rotation.set(0, 0, 0);
+      d.scale.set(0.95, 1, 0.95);
       d.updateMatrix();
       this.soldierShadows.setMatrixAt(i, d.matrix);
     }
-    this.soldierBodies.instanceMatrix.needsUpdate = true;
-    this.soldierHeads.instanceMatrix.needsUpdate = true;
-    this.soldierGuns.instanceMatrix.needsUpdate = true;
-    this.soldierShadows.instanceMatrix.needsUpdate = true;
 
-    // 2. Bullets
+    [
+      this.soldierLegL,
+      this.soldierLegR,
+      this.soldierBodies,
+      this.soldierPacks,
+      this.soldierShL,
+      this.soldierShR,
+      this.soldierHeads,
+      this.soldierVisors,
+      this.soldierGuns,
+      this.soldierFlashes,
+      this.soldierShadows,
+    ].forEach((m) => {
+      m.instanceMatrix.needsUpdate = true;
+    });
+
+    // 2. Bullets (bright electric cyan-white tracer streams!)
     const bc = Math.min(GAME.MAX_BULLETS, this.bullets.length);
     this.bulletMesh.count = bc;
     for (let i = 0; i < bc; i++) {
       const b = this.bullets[i];
-      d.position.set(b.x, 0.76, b.z);
+      d.position.set(b.x, 0.72, b.z);
       d.rotation.set(0, Math.atan2(b.vx, b.vz), 0);
       const s = b.splash > 0 ? 1.8 : 1.0;
-      d.scale.set(s, s, s);
+      d.scale.set(s * 0.85, s * 0.85, s * 1.55);
       d.updateMatrix();
       this.bulletMesh.setMatrixAt(i, d.matrix);
       c.set(b.color);
@@ -1393,57 +1729,110 @@ export class LastLaneGame {
     this.bulletMesh.instanceMatrix.needsUpdate = true;
     if (this.bulletMesh.instanceColor) this.bulletMesh.instanceColor.needsUpdate = true;
 
-    // 3. Zombies
+    // 3. Zombies — pale ash-brown hunched runners with outstretched grasping arms & ghost-white hit flash
     const zc = Math.min(GAME.MAX_ZOMBIES, this.zombies.length);
+    this.zombieLegL.count = zc;
+    this.zombieLegR.count = zc;
     this.zombieBodies.count = zc;
+    this.zombieArmL.count = zc;
+    this.zombieArmR.count = zc;
     this.zombieHeads.count = zc;
+    this.zombieEyes.count = zc;
     this.zombieShadows.count = zc;
+
     for (let i = 0; i < zc; i++) {
       const z = this.zombies[i];
-      const bob = Math.abs(Math.sin(this.time * (z.kind === 'runner' ? 14 : 9) + z.phase)) * 0.14;
-      d.position.set(z.x, 0.36 * z.scale + bob, z.z);
-      d.rotation.set(0.14, 0, Math.sin(this.time * 9 + z.phase) * 0.08);
-      d.scale.set(z.scale, z.scale, z.scale);
+      const sc = z.scale;
+      const spd = z.kind === 'runner' ? 14 : 9.5;
+      const stride = Math.sin(this.time * spd + z.phase) * 0.45;
+      const bob = Math.abs(Math.sin(this.time * spd + z.phase)) * 0.1;
+      const hunch = z.kind === 'runner' ? 0.34 : 0.2;
+
+      // Legs
+      d.position.set(z.x - 0.13 * sc, 0.18 * sc, z.z + stride * 0.14 * sc);
+      d.rotation.set(-stride * 0.65, 0, 0);
+      d.scale.set(sc, sc, sc);
+      d.updateMatrix();
+      this.zombieLegL.setMatrixAt(i, d.matrix);
+
+      d.position.set(z.x + 0.13 * sc, 0.18 * sc, z.z - stride * 0.14 * sc);
+      d.rotation.set(stride * 0.65, 0, 0);
+      d.updateMatrix();
+      this.zombieLegR.setMatrixAt(i, d.matrix);
+
+      // Hunched Torso
+      d.position.set(z.x, 0.56 * sc + bob, z.z);
+      d.rotation.set(hunch, 0, Math.sin(this.time * 7 + z.phase) * 0.08);
+      d.scale.set(sc, sc, sc);
       d.updateMatrix();
       this.zombieBodies.setMatrixAt(i, d.matrix);
 
-      d.position.set(z.x, 0.88 * z.scale + bob, z.z + 0.06);
+      // Outstretched Grasping Zombie Arms pointing toward player (+Z!)
+      const sway = Math.sin(this.time * 8 + z.phase) * 0.15;
+      d.position.set(z.x - 0.32 * sc, 0.72 * sc + bob, z.z + 0.26 * sc);
+      d.rotation.set(0.18 + sway, 0.1, 0);
+      d.updateMatrix();
+      this.zombieArmL.setMatrixAt(i, d.matrix);
+
+      d.position.set(z.x + 0.32 * sc, 0.72 * sc + bob, z.z + 0.26 * sc);
+      d.rotation.set(0.18 - sway, -0.1, 0);
+      d.updateMatrix();
+      this.zombieArmR.setMatrixAt(i, d.matrix);
+
+      // Sculpted skull/head
+      d.position.set(z.x, 0.99 * sc + bob, z.z + 0.14 * sc);
+      d.rotation.set(hunch * 0.5, 0, Math.sin(this.time * 5 + z.phase) * 0.12);
       d.updateMatrix();
       this.zombieHeads.setMatrixAt(i, d.matrix);
 
+      // Glowing yellow eyes facing squad
+      d.position.set(z.x, 1.0 * sc + bob, z.z + 0.34 * sc);
+      d.rotation.set(0, 0, 0);
+      d.updateMatrix();
+      this.zombieEyes.setMatrixAt(i, d.matrix);
+
+      // Ground shadow
       d.position.set(z.x, 0.03, z.z);
       d.rotation.set(0, 0, 0);
-      d.scale.set(z.scale * 0.9, 1, z.scale * 0.9);
+      d.scale.set(sc * 0.95, 1, sc * 0.95);
       d.updateMatrix();
       this.zombieShadows.setMatrixAt(i, d.matrix);
 
-      if (z.flash > 0.2) {
+      // Pale grey-brown zombie palette matching photo-1/2 + ghost-white hit flash!
+      if (z.flash > 0.18) {
         c.set('#ffffff');
-      } else if (z.kind === 'runner') {
-        c.set('#b83e3e');
-      } else if (z.kind === 'brute') {
-        c.set('#3f4c59');
+        this.zombieBodies.setColorAt(i, c);
+        this.zombieHeads.setColorAt(i, c);
+        this.zombieArmL.setColorAt(i, c);
+        this.zombieArmR.setColorAt(i, c);
       } else {
-        c.set('#5a8048');
-      }
-      this.zombieBodies.setColorAt(i, c);
+        if (z.kind === 'runner') c.set('#804c47');
+        else if (z.kind === 'brute') c.set('#40444a');
+        else c.set('#5e5d56');
+        this.zombieBodies.setColorAt(i, c);
 
-      if (z.flash > 0.2) {
-        c.set('#ffffff');
-      } else if (z.kind === 'runner') {
-        c.set('#e06c6c');
-      } else if (z.kind === 'brute') {
-        c.set('#688a5a');
-      } else {
-        c.set('#7fa868');
+        if (z.kind === 'runner') c.set('#b89b91');
+        else if (z.kind === 'brute') c.set('#8c8279');
+        else c.set('#a8a096');
+        this.zombieHeads.setColorAt(i, c);
+        this.zombieArmL.setColorAt(i, c);
+        this.zombieArmR.setColorAt(i, c);
       }
-      this.zombieHeads.setColorAt(i, c);
     }
-    this.zombieBodies.instanceMatrix.needsUpdate = true;
-    this.zombieHeads.instanceMatrix.needsUpdate = true;
-    this.zombieShadows.instanceMatrix.needsUpdate = true;
-    if (this.zombieBodies.instanceColor) this.zombieBodies.instanceColor.needsUpdate = true;
-    if (this.zombieHeads.instanceColor) this.zombieHeads.instanceColor.needsUpdate = true;
+
+    [
+      this.zombieLegL,
+      this.zombieLegR,
+      this.zombieBodies,
+      this.zombieArmL,
+      this.zombieArmR,
+      this.zombieHeads,
+      this.zombieEyes,
+      this.zombieShadows,
+    ].forEach((m) => {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    });
 
     // 4. Particles
     const pc = Math.min(GAME.MAX_PARTICLES, this.particles.length);
@@ -1462,12 +1851,27 @@ export class LastLaneGame {
     this.particleMesh.instanceMatrix.needsUpdate = true;
     if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
 
-    // 5. Boss animation
+    // 5. Giant Shirtless Muscular Mutant Boss animation + fiery orange hit-flash (photo-3!)
     if (this.boss) {
-      const stomp = Math.abs(Math.sin(this.time * 5.2)) * 0.22;
+      const walk = this.time * 5.2;
+      const stomp = Math.abs(Math.sin(walk)) * 0.22;
       this.bossMesh.position.set(this.boss.x, stomp, this.boss.z);
-      this.bossArmL.rotation.x = Math.sin(this.time * 5.2) * 0.55 - 0.5;
-      this.bossArmR.rotation.x = -Math.sin(this.time * 5.2) * 0.55 - 0.5;
+      this.bossMesh.rotation.z = Math.sin(walk) * 0.04;
+      this.bossArmL.rotation.x = Math.sin(walk) * 0.48 - 0.16;
+      this.bossArmR.rotation.x = -Math.sin(walk) * 0.48 - 0.16;
+      this.bossLegL.rotation.x = -Math.sin(walk) * 0.45;
+      this.bossLegR.rotation.x = Math.sin(walk) * 0.45;
+
+      const fl = this.boss.flash;
+      if (fl > 0.05) {
+        this.bossSkinMat.emissive.set('#ff5a1f');
+        this.bossSkinMat.emissiveIntensity = fl * 0.95;
+        this.bossPantsMat.emissive.set('#ff451a');
+        this.bossPantsMat.emissiveIntensity = fl * 0.72;
+      } else {
+        this.bossSkinMat.emissiveIntensity = 0;
+        this.bossPantsMat.emissiveIntensity = 0;
+      }
     }
 
     // 6. Camera follow + subtle shake
