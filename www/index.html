@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b2833" />
+  <meta name="description" content="LAST LANE — Smooth low-poly 3D zombie highway runner shooter. Shoot red gates blue, break weapon barrels, grow your squad, and survive the Boss." />
+  <title>LAST LANE 3D</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231b2833'/%3E%3Crect x='14' y='18' width='36' height='28' rx='8' fill='%232f96ff'/%3E%3Ctext x='32' y='39' font-size='22' font-weight='900' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%C3%972%3C/text%3E%3C/svg%3E" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <main class="viewport">
+      <canvas id="game-canvas" aria-label="Last Lane 3D highway shooter"></canvas>
+      <div class="flash-layer red" id="red-flash"></div>
+      <div class="flash-layer blue" id="blue-flash"></div>
+
+      <!-- Active HUD -->
+      <header class="hud hidden" id="hud">
+        <div class="hud-row">
+          <div class="hud-group">
+            <span class="chip stage" id="hud-stage">S1</span>
+            <span class="chip squad">▲ <span id="hud-squad">5</span></span>
+            <span class="chip weapon" id="hud-weapon">RIFLE</span>
+          </div>
+          <div class="hud-group">
+            <span class="chip" style="color:#f5b82e">● <span id="hud-coins">0</span></span>
+            <span class="chip">☠ <span id="hud-kills">0</span></span>
+          </div>
+          <div class="hud-spacer"></div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="hud-progress"></div>
+        </div>
+      </header>
+
+      <!-- Boss HP Bar -->
+      <div class="boss-hud hidden" id="boss-hud">
+        <div class="boss-label">
+          <span>BRIDGE BOSS</span>
+          <span id="boss-hp-text">145 / 145</span>
+        </div>
+        <div class="boss-track">
+          <div class="boss-fill" id="boss-hp-fill"></div>
+        </div>
+      </div>
+
+      <!-- Top-right controls -->
+      <div class="corner-btns">
+        <button type="button" class="icon-btn" id="mute-btn" title="Mute" aria-label="Toggle audio"></button>
+        <button type="button" class="icon-btn hidden" id="home-btn" title="Menu" aria-label="Return to menu">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+        </button>
+      </div>
+
+      <!-- Menu Overlay -->
+      <section class="overlay" id="menu-overlay">
+        <div class="card">
+          <div class="kicker">3D Zombie Bridge Shooter</div>
+          <h1 class="title">LAST LANE</h1>
+          <p class="menu-sub">Drag left/right to slide. Shoot <strong>red gates</strong> to flip them blue, crack <strong>weapon barrels</strong>, and hold off the Boss.</p>
+
+          <div class="stat-strip">
+            <div class="stat-cell">
+              <span class="stat-label">Stage</span>
+              <span class="stat-val blue" id="menu-stage">S1</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">Coins</span>
+              <span class="stat-val amber" id="menu-coins">0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">Best Kills</span>
+              <span class="stat-val" id="menu-kills">0</span>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary" id="play-btn">
+            <span id="play-btn-label">PLAY STAGE 1</span>
+            <span class="btn-sub">Auto-fire • Drag or A/D to steer</span>
+          </button>
+
+          <button type="button" class="btn btn-ad" id="play-shotgun-btn">
+            <span>▶ Watch Ad: Start w/ Shotgun</span>
+            <span class="btn-sub">5-pellet spread for 11s</span>
+          </button>
+
+          <button type="button" class="btn btn-secondary" id="armory-btn">Armory Upgrades</button>
+        </div>
+      </section>
+
+      <!-- Armory Overlay -->
+      <section class="overlay hidden" id="armory-overlay">
+        <div class="card">
+          <div class="kicker">Permanent Upgrades</div>
+          <h2 style="margin:0;font-size:24px;font-weight:900;">ARMORY</h2>
+          <div class="menu-sub">Coins: <strong style="color:#f5b82e" id="armory-coins">0</strong></div>
+          <div class="ws-list" id="armory-list"></div>
+          <button type="button" class="btn btn-secondary" id="armory-close-btn">Back</button>
+        </div>
+      </section>
+
+      <!-- Revive Ad Offer -->
+      <section class="overlay hidden" id="revive-overlay">
+        <div class="card">
+          <div class="kicker danger">Squad Wiped</div>
+          <div class="miss-pill" id="revive-sub">Boss HP left: 18%</div>
+          <p class="menu-sub">Call in <strong>+10 Soldiers + 3s Shield</strong> right here to finish the stage.</p>
+          <button type="button" class="btn btn-ad" id="revive-ad-btn">
+            <span>▶ Watch Ad: Revive Squad</span>
+            <span class="btn-sub">1× per stage</span>
+          </button>
+          <button type="button" class="btn btn-ghost" id="revive-skip-btn">End Stage &amp; Bank Coins</button>
+        </div>
+      </section>
+
+      <!-- Stage Result / Victory / Game Over -->
+      <section class="overlay hidden" id="result-overlay">
+        <div class="card">
+          <div class="kicker" id="res-badge">STAGE 1</div>
+          <h2 style="margin:0;font-size:28px;font-weight:900;" id="res-title">OVERRUN</h2>
+          <div class="menu-sub" id="res-sub">42m short of Boss</div>
+
+          <div class="stat-strip">
+            <div class="stat-cell">
+              <span class="stat-label">Kills</span>
+              <span class="stat-val" id="res-kills">0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">Max Squad</span>
+              <span class="stat-val blue" id="res-squad">5</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">Coins</span>
+              <span class="stat-val amber" id="res-coins">+0</span>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-ad" id="double-coins-btn">▶ Watch Ad: 2× Coins</button>
+          <div class="row-2">
+            <button type="button" class="btn btn-primary" id="next-btn">RETRY</button>
+            <button type="button" class="btn btn-secondary" id="share-btn">Copy Run Card</button>
+          </div>
+          <button type="button" class="btn btn-ghost" id="res-menu-btn">Menu / Armory</button>
+        </div>
+      </section>
+
+      <!-- Test Rewarded Ad Modal -->
+      <section class="overlay hidden" id="ad-modal" style="z-index:40;">
+        <div class="card" style="max-width:300px;border-color:rgba(245,184,46,0.5);">
+          <div class="kicker">Test Ad Mode • Simulated</div>
+          <h3 style="margin:0;font-size:18px;font-weight:800;" id="ad-title">Rewarded Video</h3>
+          <p class="menu-sub">Real AdMob plugs into <code>js/ads.js</code> later.</p>
+          <div class="ad-timer" id="ad-timer">2.4s</div>
+          <div class="ad-track">
+            <div class="ad-fill" id="ad-bar"></div>
+          </div>
+          <button type="button" class="btn btn-ghost" id="ad-cancel">Cancel (no reward)</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

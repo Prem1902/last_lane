@@ -1,0 +1,39 @@
+const KEY = 'last_lane_save_v1';
+
+const DEFAULTS = {
+  coins: 0,
+  bestStage: 1,
+  bestKills: 0,
+  muted: false,
+  adsWatched: 0,
+  armory: {
+    damage: 0,
+    fireRate: 0,
+    startSquad: 0,
+    gateBonus: 0,
+  },
+};
+
+export function loadSave() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return structuredClone(DEFAULTS);
+    const data = JSON.parse(raw);
+    return {
+      ...DEFAULTS,
+      ...data,
+      armory: {
+        ...DEFAULTS.armory,
+        ...(data.armory || {}),
+      },
+    };
+  } catch (_) {
+    return structuredClone(DEFAULTS);
+  }
+}
+
+export function persistSave(s) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch (_) {}
+}

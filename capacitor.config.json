@@ -1,0 +1,11 @@
+{
+  "appId": "com.lastlane.shooter",
+  "appName": "Last Lane",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#1b2833"
+  }
+}
