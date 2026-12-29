@@ -8,7 +8,7 @@
   <title>LAST LANE 3D</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231b2833'/%3E%3Crect x='14' y='18' width='36' height='28' rx='8' fill='%232f96ff'/%3E%3Ctext x='32' y='39' font-size='22' font-weight='900' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%C3%972%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./css/styles.css?v=3" />
+  <link rel="stylesheet" href="./css/styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -17,6 +17,7 @@
       <div class="flash-layer red" id="red-flash"></div>
       <div class="flash-layer blue" id="blue-flash"></div>
       <div class="toast-banner hidden" id="toast-banner"></div>
+      <div class="mode-pill hard hidden" id="mode-pill">HARD</div>
 
       <!-- Active HUD -->
       <header class="hud hidden" id="hud">
@@ -77,6 +78,15 @@
               <span class="stat-label">Best Kills</span>
               <span class="stat-val" id="menu-kills">0</span>
             </div>
+          </div>
+
+          <div class="diff-wrap">
+            <div class="diff-group" role="group" aria-label="Difficulty mode">
+              <button type="button" class="diff-btn" data-mode="easy" id="diff-easy">EASY</button>
+              <button type="button" class="diff-btn" data-mode="medium" id="diff-medium">MEDIUM</button>
+              <button type="button" class="diff-btn active hard" data-mode="hard" id="diff-hard">HARD</button>
+            </div>
+            <div class="diff-desc" id="diff-desc">Original brutal v3 • ÷2 gates • Gun jams • +25% Coins</div>
           </div>
 
           <button type="button" class="btn btn-primary" id="play-btn">
@@ -165,6 +175,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/main.js?v=3"></script>
+  <script type="module" src="./js/main.js?v=4"></script>
 </body>
 </html>

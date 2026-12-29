@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { GAME, WEAPONS, SPEED_MODES, ARMORY_ITEMS, armoryCost } from './config.js';
+import { GAME, WEAPONS, SPEED_MODES, DIFFICULTY_MODES, ARMORY_ITEMS, armoryCost } from './config.js';
 import { buildStagePlan, randomBetween } from './stages.js';
 import { sfx } from './audio.js';
 import { loadSave, persistSave } from './storage.js';
@@ -155,6 +155,7 @@ export class LastLaneGame {
     this.starterShotgun = false;
     this.contactCooldown = 0;
     this.speedIdx = 0;
+    this.difficultyId = DIFFICULTY_MODES[this.save.difficulty] ? this.save.difficulty : 'hard';
     this.waveSpeedMul = 1.0;
     this.jamTimer = 0;
     this.toastTimer = 0;
@@ -733,6 +734,19 @@ export class LastLaneGame {
     });
 
     // Buttons
+    ['easy', 'medium', 'hard'].forEach((id) => {
+      const btn = id === 'easy' ? this.ui.diffEasy : id === 'medium' ? this.ui.diffMedium : this.ui.diffHard;
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        sfx.unlock();
+        sfx.click();
+        this.difficultyId = id;
+        this.save.difficulty = id;
+        persistSave(this.save);
+        this._syncMenu();
+      });
+    });
+
     this.ui.playBtn.addEventListener('click', () => {
       sfx.unlock();
       sfx.click();
@@ -846,22 +860,38 @@ export class LastLaneGame {
       : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>';
   }
 
+  _diff() {
+    return DIFFICULTY_MODES[this.difficultyId] || DIFFICULTY_MODES.hard;
+  }
+
   _syncMenu() {
+    const diff = this._diff();
     this.ui.menuStage.textContent = `S${this.save.bestStage || 1}`;
     this.ui.menuCoins.textContent = `${this.save.coins}`;
     this.ui.menuKills.textContent = `${this.save.bestKills || 0}`;
-    this.ui.playBtnLabel.textContent = `PLAY STAGE ${this.save.bestStage || 1}`;
+    this.ui.playBtnLabel.textContent = `PLAY STAGE ${this.save.bestStage || 1} (${diff.label})`;
+    if (this.ui.diffDesc) this.ui.diffDesc.textContent = diff.desc;
+    [
+      ['easy', this.ui.diffEasy],
+      ['medium', this.ui.diffMedium],
+      ['hard', this.ui.diffHard],
+    ].forEach(([id, btn]) => {
+      if (!btn) return;
+      btn.classList.toggle('active', id === diff.id);
+      btn.classList.toggle(id, id === diff.id);
+    });
   }
 
   returnToMenu() {
     this._clearEntities();
     this.screen = 'menu';
-    this.squad = 5 + (this.save.armory.startSquad || 0) * 2;
+    this.squad = 5 + (this.save.armory.startSquad || 0) * 2 + this._diff().startSquadBonus;
     this.playerX = 0;
     this.targetX = 0;
     this.weaponId = 'rifle';
     this.bossMesh.visible = false;
     this.ui.hud.classList.add('hidden');
+    if (this.ui.modePill) this.ui.modePill.classList.add('hidden');
     this.ui.homeBtn.classList.add('hidden');
     this.ui.bossHud.classList.add('hidden');
     this.ui.reviveOverlay.classList.add('hidden');
@@ -901,15 +931,16 @@ export class LastLaneGame {
 
   startStage(stageNum) {
     this._clearEntities();
+    const diff = this._diff();
     this.stage = Math.max(1, stageNum);
-    this.plan = buildStagePlan(this.stage);
+    this.plan = buildStagePlan(this.stage, diff.id);
     this.dist = 0;
-    this.scrollSpeed = GAME.BASE_SCROLL_SPEED + Math.min(4.8, (this.stage - 1) * 0.52);
+    this.scrollSpeed = (GAME.BASE_SCROLL_SPEED + Math.min(4.8, (this.stage - 1) * 0.52)) * diff.scrollMult;
     this.waveSpeedMul = 1.0;
     this.jamTimer = 0;
     this.kills = 0;
     this.runCoins = 0;
-    this.squad = 5 + (this.save.armory.startSquad || 0) * 2;
+    this.squad = 5 + (this.save.armory.startSquad || 0) * 2 + diff.startSquadBonus;
     this.maxSquad = this.squad;
     this.playerX = 0;
     this.targetX = 0;
@@ -929,6 +960,10 @@ export class LastLaneGame {
     this.ui.bossHud.classList.add('hidden');
     this.ui.hud.classList.remove('hidden');
     this.ui.homeBtn.classList.remove('hidden');
+    if (this.ui.modePill) {
+      this.ui.modePill.textContent = diff.label;
+      this.ui.modePill.className = `mode-pill ${diff.id}`;
+    }
     this._syncHUD();
   }
 
@@ -1231,7 +1266,7 @@ export class LastLaneGame {
   _killZombie(idx) {
     const zm = this.zombies[idx];
     this.kills++;
-    const cMult = SPEED_MODES[this.speedIdx]?.coinMult || 1.0;
+    const cMult = (SPEED_MODES[this.speedIdx]?.coinMult || 1.0) * this._diff().coinMult;
     this.runCoins += Math.max(1, Math.round((zm.kind === 'brute' ? 4 : 1) * cMult));
     this._spawnParticles(zm.x, 0.8, zm.z, zm.kind === 'runner' ? '#cf4c4c' : '#6f9c5e', 5, 4.0);
     this.zombies.splice(idx, 1);
@@ -1247,7 +1282,7 @@ export class LastLaneGame {
       this._spawnParticles(this.boss.x, 2.2, this.boss.z, '#ff9f43', 32, 10);
       this._spawnParticles(this.boss.x, 2.4, this.boss.z, '#70a1ff', 22, 9);
       this.kills += 15;
-      this.runCoins += 30 + this.stage * 12;
+      this.runCoins += Math.round((30 + this.stage * 12) * this._diff().coinMult);
       this.boss = null;
       this.bossMesh.visible = false;
       this.ui.bossHud.classList.add('hidden');
@@ -1262,18 +1297,20 @@ export class LastLaneGame {
     gate.triggered = true;
     if (gate.pair) gate.pair.triggered = true;
 
+    const diff = this._diff();
     const prev = Math.floor(this.squad);
 
     if (gate.mode === 'div') {
       if (gate.val > 1) {
         this.squad = Math.max(0, Math.floor(this.squad / gate.val));
-        this.jamTimer = 2.2;
+        this.jamTimer = 2.2 * diff.jamScale;
         this.redFlash = 0.52;
         this.shake = Math.max(this.shake, 0.55);
         sfx.gateBad();
         sfx.haptic([45, 25, 45]);
         this._spawnParticles(gate.x, 1.5, gate.z, '#ff4d4d', 18, 7);
-        this._showToast(`÷${gate.val} HIT! −${prev - this.squad} • JAMMED`, 'bad', 1.7);
+        const jamNote = diff.jamScale > 0 ? ' • JAMMED' : '';
+        this._showToast(`÷${gate.val} HIT! −${prev - this.squad}${jamNote}`, 'bad', 1.7);
       } else {
         this.squad = Math.min(999, this.squad + 1);
         this.blueFlash = 0.2;
@@ -1282,13 +1319,14 @@ export class LastLaneGame {
       }
     } else if (gate.mode === 'mul') {
       if (gate.locked) {
-        this.squad = Math.max(0, Math.floor(this.squad * 0.5));
-        this.jamTimer = 2.0;
+        this.squad = Math.max(0, Math.floor(this.squad * diff.lockedMulKeep));
+        this.jamTimer = 2.0 * diff.jamScale;
         this.redFlash = 0.48;
         this.shake = Math.max(this.shake, 0.48);
         sfx.gateBad();
         sfx.haptic([40, 20, 40]);
-        this._showToast(`LOCKED! −${prev - this.squad} • JAMMED`, 'bad', 1.6);
+        const jamNote = diff.jamScale > 0 ? ' • JAMMED' : '';
+        this._showToast(`LOCKED! −${prev - this.squad}${jamNote}`, 'bad', 1.6);
       } else {
         this.squad = Math.min(999, Math.floor(this.squad * gate.val));
         this.blueFlash = 0.28;
@@ -1305,13 +1343,14 @@ export class LastLaneGame {
         this._spawnParticles(gate.x, 1.5, gate.z, '#4db8ff', 12, 5.5);
         this._showToast(`+${delta} SOLDIERS`, 'good', 1.0);
       } else {
-        this.jamTimer = 1.6;
+        this.jamTimer = 1.6 * diff.jamScale;
         this.redFlash = 0.45;
         this.shake = Math.max(this.shake, 0.42);
         sfx.gateBad();
         sfx.haptic([35, 20, 35]);
         this._spawnParticles(gate.x, 1.5, gate.z, '#ff595e', 14, 6);
-        this._showToast(`${delta} LOST! • JAMMED`, 'bad', 1.5);
+        const jamNote = diff.jamScale > 0 ? ' • JAMMED' : '';
+        this._showToast(`${delta} LOST!${jamNote}`, 'bad', 1.5);
       }
     }
     this.maxSquad = Math.max(this.maxSquad, this.squad);
@@ -1350,7 +1389,10 @@ export class LastLaneGame {
     this.save.coins += this.runCoins;
     persistSave(this.save);
 
-    this.ui.resBadge.textContent = won ? `STAGE ${this.stage} CLEARED` : `SQUAD WIPED • S${this.stage}`;
+    const diffLabel = this._diff().label;
+    this.ui.resBadge.textContent = won
+      ? `STAGE ${this.stage} CLEARED • ${diffLabel}`
+      : `SQUAD WIPED • S${this.stage} (${diffLabel})`;
     this.ui.resBadge.classList.toggle('win', won);
     this.ui.resTitle.textContent = won ? 'BRIDGE SECURED!' : 'OVERRUN';
     this.ui.resSub.textContent = won
@@ -1375,7 +1417,7 @@ export class LastLaneGame {
       : this.boss
       ? `Boss had ${Math.ceil((this.boss.hp / this.boss.maxHp) * 100)}% HP left!`
       : `${Math.round(this.plan.distGoal - this.dist)}m from the Boss!`;
-    const text = `LAST LANE 3D — Stage ${this.stage}\nKills: ${this.kills} | Max Squad: ${this.maxSquad}\n${line}\nCan you beat this wave?`;
+    const text = `LAST LANE 3D [${this._diff().label}] — Stage ${this.stage}\nKills: ${this.kills} | Max Squad: ${this.maxSquad}\n${line}\nCan you beat this wave?`;
     try {
       await navigator.clipboard.writeText(text);
       this.ui.shareBtn.textContent = 'Copied! ✓';
@@ -1571,7 +1613,8 @@ export class LastLaneGame {
       if (b.alive && Math.abs(b.z - GAME.PLAYER_Z) < 1.15 && Math.abs(b.x - this.playerX) < 1.45) {
         // Player crashed into an unbroken tire wall — real harsh penalty!
         if (b.kind !== 'tnt') {
-          const loss = Math.max(4, Math.ceil(this.squad * 0.35));
+          const diff = this._diff();
+          const loss = Math.max(diff.tireCrashMin, Math.ceil(this.squad * diff.tireCrashPct));
           this.squad = Math.max(0, this.squad - loss);
           this.redFlash = 0.45;
           this.shake = Math.max(this.shake, 0.5);
@@ -1625,8 +1668,9 @@ export class LastLaneGame {
               sfx.gateTick(12 - g.hpLeft);
             }
           } else if (g.mode === 'add') {
+            const diff = this._diff();
             const wasNeg = g.val <= 0;
-            g.val = Math.min(12, g.val + Math.max(0.18, bul.dmg * 0.12));
+            g.val = Math.min(diff.gateCap, g.val + Math.max(0.18, bul.dmg * 0.12) * diff.gateRampMult);
             if (wasNeg && g.val > 0) {
               g.val += this.save.armory.gateBonus || 0;
               sfx.gateFlipGood();
@@ -1719,7 +1763,7 @@ export class LastLaneGame {
 
       if (zm.z >= GAME.PLAYER_Z - 0.85 && zm.z <= GAME.PLAYER_Z + 0.95 && Math.abs(zm.x - this.playerX) < 1.3) {
         if (this.shieldTimer <= 0 && this.contactCooldown <= 0) {
-          this.squad = Math.max(0, this.squad - (zm.kind === 'brute' ? 4 : 1));
+          this.squad = Math.max(0, this.squad - (zm.kind === 'brute' ? this._diff().bruteDmg : 1));
           this.contactCooldown = 0.08;
           this.redFlash = 0.25;
           sfx.hurt();

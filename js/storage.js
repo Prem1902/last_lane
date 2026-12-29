@@ -6,6 +6,7 @@ const DEFAULTS = {
   bestKills: 0,
   muted: false,
   adsWatched: 0,
+  difficulty: 'hard',
   armory: {
     damage: 0,
     fireRate: 0,
