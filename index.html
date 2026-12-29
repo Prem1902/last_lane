@@ -8,7 +8,7 @@
   <title>LAST LANE 3D</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231b2833'/%3E%3Crect x='14' y='18' width='36' height='28' rx='8' fill='%232f96ff'/%3E%3Ctext x='32' y='39' font-size='22' font-weight='900' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%C3%972%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./css/styles.css?v=2" />
+  <link rel="stylesheet" href="./css/styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
@@ -16,6 +16,7 @@
       <canvas id="game-canvas" aria-label="Last Lane 3D highway shooter"></canvas>
       <div class="flash-layer red" id="red-flash"></div>
       <div class="flash-layer blue" id="blue-flash"></div>
+      <div class="toast-banner hidden" id="toast-banner"></div>
 
       <!-- Active HUD -->
       <header class="hud hidden" id="hud">
@@ -28,6 +29,7 @@
           <div class="hud-group">
             <span class="chip" style="color:#f5b82e">● <span id="hud-coins">0</span></span>
             <span class="chip">☠ <span id="hud-kills">0</span></span>
+            <button type="button" class="chip speed-btn" id="speed-btn" title="Change game speed">1×</button>
           </div>
           <div class="hud-spacer"></div>
         </div>
@@ -163,6 +165,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=3"></script>
 </body>
 </html>

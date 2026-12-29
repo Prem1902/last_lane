@@ -10,6 +10,8 @@ const ui = {
   hudKills: el('hud-kills'),
   hudProgress: el('hud-progress'),
   hudWeapon: el('hud-weapon'),
+  speedBtn: el('speed-btn'),
+  toastBanner: el('toast-banner'),
   bossHud: el('boss-hud'),
   bossHpFill: el('boss-hp-fill'),
   bossHpText: el('boss-hp-text'),
