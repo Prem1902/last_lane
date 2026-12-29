@@ -131,6 +131,62 @@ body {
   letter-spacing: 0.05em;
 }
 
+.speed-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  color: #a8e6ff;
+  border-color: rgba(110, 200, 255, 0.42);
+  background: rgba(14, 30, 44, 0.88);
+}
+
+.speed-btn.fast {
+  color: #ffcf4d;
+  border-color: rgba(255, 200, 60, 0.6);
+  background: rgba(54, 34, 8, 0.9);
+}
+
+.speed-btn.slow {
+  color: #9de8c2;
+  border-color: rgba(90, 220, 160, 0.45);
+}
+
+.toast-banner {
+  position: absolute;
+  top: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  background: rgba(10, 18, 26, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.toast-banner.bad {
+  background: rgba(120, 18, 24, 0.92);
+  border-color: #ff7f77;
+  color: #ffd6d4;
+}
+
+.toast-banner.good {
+  background: rgba(14, 62, 118, 0.92);
+  border-color: #7cc7ff;
+  color: #e6f5ff;
+}
+
+.toast-banner.wave {
+  background: rgba(16, 26, 36, 0.92);
+  border-color: #f5b82e;
+  color: #ffe28a;
+}
+
 .hud-spacer {
   width: 62px;
   height: 28px;

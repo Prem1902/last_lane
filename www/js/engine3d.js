@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { GAME, WEAPONS, ARMORY_ITEMS, armoryCost } from './config.js';
+import { GAME, WEAPONS, SPEED_MODES, ARMORY_ITEMS, armoryCost } from './config.js';
 import { buildStagePlan, randomBetween } from './stages.js';
 import { sfx } from './audio.js';
 import { loadSave, persistSave } from './storage.js';
@@ -27,8 +27,13 @@ function drawGateCanvas(entry, gate) {
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  const isGood = gate.mode === 'mul' ? !gate.locked : gate.val > 0;
-  const bg = isGood ? 'rgba(22, 128, 245, 0.88)' : 'rgba(218, 48, 56, 0.88)';
+  const isGood =
+    gate.mode === 'mul'
+      ? !gate.locked
+      : gate.mode === 'div'
+      ? gate.val <= 1
+      : gate.val > 0;
+  const bg = isGood ? 'rgba(22, 128, 245, 0.9)' : 'rgba(208, 36, 44, 0.92)';
   const edge = isGood ? '#9be0ff' : '#ff9ca1';
 
   ctx.fillStyle = bg;
@@ -44,7 +49,13 @@ function drawGateCanvas(entry, gate) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  if (gate.mode === 'mul') {
+  if (gate.mode === 'div') {
+    ctx.font = '900 58px system-ui, sans-serif';
+    ctx.fillText(`÷${gate.val}`, w / 2, h / 2 - 14);
+    ctx.fillStyle = '#ffe58f';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText(`SHOOT: ${Math.ceil(gate.hpLeft)}`, w / 2, h / 2 + 30);
+  } else if (gate.mode === 'mul') {
     if (gate.locked) {
       ctx.font = '900 34px system-ui, sans-serif';
       ctx.fillText(`×${gate.val} LOCKED`, w / 2, h / 2 - 20);
@@ -58,12 +69,12 @@ function drawGateCanvas(entry, gate) {
   } else {
     const rounded = Math.round(gate.val);
     const label = rounded >= 0 ? `+${rounded}` : `${rounded}`;
-    ctx.font = '900 76px system-ui, sans-serif';
-    ctx.fillText(label, w / 2, h / 2 - 2);
+    ctx.font = '900 74px system-ui, sans-serif';
+    ctx.fillText(label, w / 2, h / 2 - 6);
     if (!isGood) {
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.font = '800 22px system-ui, sans-serif';
-      ctx.fillText('SHOOT TO FLIP', w / 2, h - 30);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = '800 21px system-ui, sans-serif';
+      ctx.fillText('AVOID / SHOOT', w / 2, h - 29);
     }
   }
   tex.needsUpdate = true;
@@ -143,12 +154,17 @@ export class LastLaneGame {
     this.doubleUsed = false;
     this.starterShotgun = false;
     this.contactCooldown = 0;
+    this.speedIdx = 0;
+    this.waveSpeedMul = 1.0;
+    this.jamTimer = 0;
+    this.toastTimer = 0;
 
     this.gates = [];
     this.barrels = [];
     this.zombies = [];
     this.bullets = [];
     this.particles = [];
+    this.shells = [];
     this.boss = null;
 
     this.time = 0;
@@ -188,7 +204,7 @@ export class LastLaneGame {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#6b9fc9');
-    this.scene.fog = new THREE.Fog('#9abbd4', 36, 98);
+    this.scene.fog = new THREE.Fog('#9abbd4', 46, 118);
 
     // Bright sunlit daylight hemisphere + strong crisp directional sunlight
     const hemi = new THREE.HemisphereLight('#d6ecff', '#585c61', 1.35);
@@ -198,39 +214,39 @@ export class LastLaneGame {
     sun.position.set(16, 28, 12);
     this.scene.add(sun);
 
-    const rim = new THREE.DirectionalLight('#8ad0ff', 0.48);
+    const rim = new THREE.DirectionalLight('#8ad0ff', 0.45);
     rim.position.set(-14, 10, -10);
     this.scene.add(rim);
 
-    // Camera framed behind and above squad for crisp Last Z vanishing-point view
-    this.camera = new THREE.PerspectiveCamera(48, 9 / 16, 0.5, 140);
+    // Camera framed behind and above squad for clean long sightlines
+    this.camera = new THREE.PerspectiveCamera(48, 9 / 16, 0.5, 160);
     this.camera.position.set(0, 10.6, 13.8);
-    this.camera.lookAt(0, 1.2, -13);
+    this.camera.lookAt(0, 1.2, -14);
 
     this.gateGroup = new THREE.Group();
     this.barrelGroup = new THREE.Group();
     this.scene.add(this.gateGroup);
     this.scene.add(this.barrelGroup);
 
-    // Bright daytime sky gradient matching fog #9abbd4 at horizon
+    // Seamless daytime sky gradient matching fog #9abbd4 at horizon
     const skyC = document.createElement('canvas');
     skyC.width = 4;
     skyC.height = 256;
     const sc = skyC.getContext('2d');
     const sg = sc.createLinearGradient(0, 0, 0, 256);
     sg.addColorStop(0.0, '#447eb0');
-    sg.addColorStop(0.52, '#73a6cf');
-    sg.addColorStop(0.8, '#9abbd4');
+    sg.addColorStop(0.55, '#76a9d2');
+    sg.addColorStop(0.82, '#9abbd4');
     sg.addColorStop(1.0, '#9abbd4');
     sc.fillStyle = sg;
     sc.fillRect(0, 0, 4, 256);
     const skyTex = new THREE.CanvasTexture(skyC);
     skyTex.colorSpace = THREE.SRGBColorSpace;
     const skyPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 105),
+      new THREE.PlaneGeometry(280, 120),
       new THREE.MeshBasicMaterial({ map: skyTex, fog: false, depthWrite: false })
     );
-    skyPlane.position.set(0, 24, -112);
+    skyPlane.position.set(0, 24, -126);
     this.scene.add(skyPlane);
 
     this.recoil = 0;
@@ -240,110 +256,97 @@ export class LastLaneGame {
   }
 
   _initEnvironment() {
-    // Sunlit pale warm concrete highway asphalt (matches reference screenshots!)
+    // Clean, smooth, sunlit concrete highway asphalt extending far into fog
     const roadCanvas = document.createElement('canvas');
     roadCanvas.width = 512;
     roadCanvas.height = 512;
     const rc = roadCanvas.getContext('2d');
-    rc.fillStyle = '#aba69c';
+    rc.fillStyle = '#a8a39a';
     rc.fillRect(0, 0, 512, 512);
-    // Subtle concrete wear / grit speckle
+    // Subtle grit texture
     for (let i = 0; i < 1600; i++) {
-      const a = Math.random() * 0.08;
-      rc.fillStyle = Math.random() < 0.5 ? `rgba(255,250,240,${a})` : `rgba(55,52,48,${a + 0.03})`;
+      const a = Math.random() * 0.06;
+      rc.fillStyle = Math.random() < 0.5 ? `rgba(255,250,240,${a})` : `rgba(55,52,48,${a + 0.025})`;
       rc.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
     }
-    // Tire track lanes
-    rc.fillStyle = 'rgba(70,66,60,0.12)';
+    // Tire wear tracks
+    rc.fillStyle = 'rgba(70,66,60,0.11)';
     rc.fillRect(92, 0, 34, 512);
     rc.fillRect(156, 0, 34, 512);
     rc.fillRect(322, 0, 34, 512);
     rc.fillRect(386, 0, 34, 512);
-    // Solid yellow left line + crisp white edge
+    // Symmetric crisp shoulder lines
     rc.fillStyle = '#e0b83e';
-    rc.fillRect(22, 0, 11, 512);
-    rc.fillStyle = '#dedad2';
-    rc.fillRect(482, 0, 10, 512);
-    // Subtle dashed centerline
-    rc.fillStyle = 'rgba(240,204,88,0.8)';
+    rc.fillRect(20, 0, 11, 512);
+    rc.fillRect(481, 0, 11, 512);
+    // Crisp dashed lane divider
+    rc.fillStyle = 'rgba(244,212,102,0.88)';
     for (let y = 0; y < 512; y += 128) {
       rc.fillRect(251, y + 18, 10, 68);
     }
     const roadTex = new THREE.CanvasTexture(roadCanvas);
     roadTex.wrapS = THREE.RepeatWrapping;
     roadTex.wrapT = THREE.RepeatWrapping;
-    roadTex.repeat.set(1, 18);
+    roadTex.repeat.set(1, 21);
     roadTex.colorSpace = THREE.SRGBColorSpace;
     this.roadTex = roadTex;
 
     const roadMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(GAME.ROAD_HALF_W * 2 + 0.9, 165),
+      new THREE.PlaneGeometry(GAME.ROAD_HALF_W * 2 + 0.9, 195),
       new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92, metalness: 0.02 })
     );
     roadMesh.rotation.x = -Math.PI / 2;
-    roadMesh.position.set(0, 0, -62);
+    roadMesh.position.set(0, 0, -76);
     this.scene.add(roadMesh);
 
     // Bright sea-blue valley backdrop below elevated highway
     const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(260, 240),
+      new THREE.PlaneGeometry(280, 260),
       new THREE.MeshBasicMaterial({ color: '#4f7fa3' })
     );
     water.rotation.x = -Math.PI / 2;
-    water.position.set(0, -14, -62);
+    water.position.set(0, -14, -76);
     this.scene.add(water);
 
-    // Concrete right guardrail & left elevated bridge curb
-    const railGeo = new THREE.BoxGeometry(0.62, 0.95, 165);
-    const railMat = new THREE.MeshStandardMaterial({ color: '#8f9396', roughness: 0.8 });
-    const rightRail = new THREE.Mesh(railGeo, railMat);
-    rightRail.position.set(GAME.ROAD_HALF_W + 0.55, 0.47, -62);
-    this.scene.add(rightRail);
+    // Clean symmetric concrete highway guardrails + coping cap on BOTH sides
+    const railGeo = new THREE.BoxGeometry(0.62, 0.92, 195);
+    const railMat = new THREE.MeshStandardMaterial({ color: '#8f9396', roughness: 0.78 });
+    const capGeo = new THREE.BoxGeometry(0.74, 0.16, 195);
+    const capMat = new THREE.MeshStandardMaterial({ color: '#cfd3d6', roughness: 0.65 });
+    [-GAME.ROAD_HALF_W - 0.55, GAME.ROAD_HALF_W + 0.55].forEach((x) => {
+      const r = new THREE.Mesh(railGeo, railMat);
+      r.position.set(x, 0.46, -76);
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.set(x, 0.98, -76);
+      this.scene.add(r, cap);
+    });
 
-    const leftCurb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 165), railMat);
-    leftCurb.position.set(-GAME.ROAD_HALF_W - 0.52, 0.36, -62);
-    this.scene.add(leftCurb);
-
-    // Blue modular side barrier panels on left (signature Last Z reference detail!)
+    // Symmetric streetlights + clean distant city skyline (NO blue blocks, NO floating overpass!)
     this.scrollProps = [];
-    const bluePanelMat = new THREE.MeshStandardMaterial({ color: '#2b86de', roughness: 0.42, metalness: 0.1 });
-    const blueDarkMat = new THREE.MeshStandardMaterial({ color: '#1b5594', roughness: 0.55 });
-    for (let i = 0; i < 36; i++) {
-      const z = -98 + i * 3.3;
-      const panel = new THREE.Group();
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 0.35), bluePanelMat);
-      slab.position.set(0, 0.65, 0);
-      const brace = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.7), blueDarkMat);
-      brace.position.set(0, 1.32, 0);
-      panel.add(slab, brace);
-      panel.position.set(-GAME.ROAD_HALF_W - 1.8, -0.05, z);
-      this.scene.add(panel);
-      this.scrollProps.push({ obj: panel, zLimit: 18, zReset: -101 });
-    }
-
-    // Bridge concrete support piers & sunlit distant city skyline
     const poleMat = new THREE.MeshStandardMaterial({ color: '#586169', roughness: 0.65 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: '#f5f2e8' });
+    const lampMat = new THREE.MeshBasicMaterial({ color: '#f8f3e2' });
     const bldColors = ['#7c90a1', '#8d9ba6', '#6b8091', '#9aa3ab'];
-    for (let i = 0; i < 14; i++) {
-      const z = -95 + i * 8.5;
-      const g = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.4, 0.18), poleMat);
-      pole.position.y = 2.2;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.14), poleMat);
-      arm.position.set(-0.45, 4.35, 0);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.22), lampMat);
-      lamp.position.set(-0.78, 4.24, 0);
-      g.add(pole, arm, lamp);
-      g.position.set(GAME.ROAD_HALF_W + 0.68, 0, z);
-      this.scene.add(g);
-      this.scrollProps.push({ obj: g, zLimit: 18, zReset: -101 });
+    for (let i = 0; i < 16; i++) {
+      const z = -112 + i * 8.6;
+      [-1, 1].forEach((side) => {
+        const g = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.4, 0.18), poleMat);
+        pole.position.y = 2.2;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.14), poleMat);
+        arm.position.set(-side * 0.45, 4.35, 0);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.22), lampMat);
+        lamp.position.set(-side * 0.78, 4.24, 0);
+        g.add(pole, arm, lamp);
+        g.position.set(side * (GAME.ROAD_HALF_W + 0.68), 0, z);
+        this.scene.add(g);
+        this.scrollProps.push({ obj: g, zLimit: 18, zReset: -119 });
+      });
     }
 
-    for (let i = 0; i < 16; i++) {
-      const z = -98 + i * 7.2;
+    for (let i = 0; i < 18; i++) {
+      const z = -115 + i * 7.6;
       [-1, 1].forEach((side) => {
-        const h = randomBetween(10, 30);
+        const h = randomBetween(11, 32);
         const w = randomBetween(4, 9);
         const d = randomBetween(4, 9);
         const b = new THREE.Mesh(
@@ -353,47 +356,10 @@ export class LastLaneGame {
             roughness: 0.9,
           })
         );
-        b.position.set(side * randomBetween(13, 27), h / 2 - 10, z);
+        b.position.set(side * randomBetween(13, 28), h / 2 - 10, z);
         this.scene.add(b);
-        this.scrollProps.push({ obj: b, zLimit: 20, zReset: -100 });
+        this.scrollProps.push({ obj: b, zLimit: 20, zReset: -116 });
       });
-    }
-
-    // Distant sweeping curved elevated overpass & concrete piers (iconic photo-1/2/3 bridge silhouette!)
-    const overMat = new THREE.MeshStandardMaterial({ color: '#9c988f', roughness: 0.9 });
-    const pierMat = new THREE.MeshStandardMaterial({ color: '#7d858c', roughness: 0.85 });
-    const railOverMat = new THREE.MeshStandardMaterial({ color: '#6b7278', roughness: 0.78 });
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-4, 0.2, -56),
-      new THREE.Vector3(6, 2.2, -70),
-      new THREE.Vector3(24, 5.2, -78),
-      new THREE.Vector3(44, 7.6, -74),
-    ]);
-    const segs = 18;
-    for (let i = 0; i < segs; i++) {
-      const t0 = i / segs;
-      const t1 = (i + 1) / segs;
-      const p0 = curve.getPoint(t0);
-      const p1 = curve.getPoint(t1);
-      const mid = p0.clone().add(p1).multiplyScalar(0.5);
-      const len = p0.distanceTo(p1) + 0.5;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.1, len), overMat);
-      deck.position.copy(mid);
-      deck.lookAt(p1);
-      this.scene.add(deck);
-
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.9, len), railOverMat);
-      rail.position.set(0, 0.75, 0);
-      const railL = rail.clone();
-      railL.position.x = -3.2;
-      rail.position.x = 3.2;
-      deck.add(rail, railL);
-
-      if (i % 4 === 2) {
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(1.5, mid.y + 15, 1.5), pierMat);
-        pier.position.set(mid.x, (mid.y - 15) / 2, mid.z);
-        this.scene.add(pier);
-      }
     }
   }
 
@@ -462,21 +428,21 @@ export class LastLaneGame {
       new THREE.MeshStandardMaterial({ color: '#1f252b', roughness: 0.3, metalness: 0.68 }),
       maxS
     );
-    // Electric cyan-white additive starburst muzzle flare (vividly visible from rear camera!)
+    // Crisp fiery amber-orange barrel muzzle spark (NO cloudy white blob covering soldiers!)
     const fC = document.createElement('canvas');
     fC.width = 64;
     fC.height = 64;
     const fc = fC.getContext('2d');
-    const fg = fc.createRadialGradient(32, 32, 2, 32, 32, 30);
-    fg.addColorStop(0.0, 'rgba(255,255,255,1)');
-    fg.addColorStop(0.32, 'rgba(130,245,255,0.95)');
-    fg.addColorStop(0.68, 'rgba(32,196,255,0.45)');
-    fg.addColorStop(1.0, 'rgba(0,160,255,0)');
+    const fg = fc.createRadialGradient(32, 32, 2, 32, 32, 26);
+    fg.addColorStop(0.0, 'rgba(255,250,210,1)');
+    fg.addColorStop(0.35, 'rgba(255,168,42,0.95)');
+    fg.addColorStop(0.75, 'rgba(255,86,18,0.45)');
+    fg.addColorStop(1.0, 'rgba(255,60,0,0)');
     fc.fillStyle = fg;
     fc.fillRect(0, 0, 64, 64);
     const fTex = new THREE.CanvasTexture(fC);
     fTex.colorSpace = THREE.SRGBColorSpace;
-    const flashGeo = new THREE.PlaneGeometry(1.15, 1.15);
+    const flashGeo = new THREE.PlaneGeometry(0.55, 0.55);
     this.soldierFlashes = new THREE.InstancedMesh(
       flashGeo,
       new THREE.MeshBasicMaterial({
@@ -488,22 +454,6 @@ export class LastLaneGame {
       }),
       maxS
     );
-
-    // Wide electric cyan gunfire wash hovering just ahead of squad front row
-    const washGeo = new THREE.PlaneGeometry(5.6, 2.5);
-    washGeo.rotateX(-Math.PI / 2);
-    this.gunfireWash = new THREE.Mesh(
-      washGeo,
-      new THREE.MeshBasicMaterial({
-        map: fTex,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    this.gunfireWash.position.set(0, 0.22, -1.65);
-    this.scene.add(this.gunfireWash);
 
     this.soldierShadows = new THREE.InstancedMesh(shadowGeo, shadowMat, maxS);
 
@@ -536,13 +486,28 @@ export class LastLaneGame {
     this.shieldRing.visible = false;
     this.scene.add(this.shieldRing);
 
-    // Bullets pool
-    const bulGeo = new THREE.BoxGeometry(0.14, 0.14, 0.76);
-    const bulMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    // Tapered 3D metallic bullet slugs (brass nose + casing body — reads like REAL bullets!)
+    const bulGeo = new THREE.CylinderGeometry(0.055, 0.095, 0.68, 7);
+    bulGeo.rotateX(Math.PI / 2);
+    const bulMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      roughness: 0.25,
+      metalness: 0.7,
+      emissive: '#a85a00',
+      emissiveIntensity: 0.55,
+    });
     this.bulletMesh = new THREE.InstancedMesh(bulGeo, bulMat, GAME.MAX_BULLETS);
     this.bulletMesh.count = 0;
     this.bulletMesh.frustumCulled = false;
     this.scene.add(this.bulletMesh);
+
+    // Flying ejected brass shell casings pool
+    const shellGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.14, 5);
+    const shellMat = new THREE.MeshStandardMaterial({ color: '#e5b842', roughness: 0.3, metalness: 0.85 });
+    this.shellMesh = new THREE.InstancedMesh(shellGeo, shellMat, GAME.MAX_SHELLS);
+    this.shellMesh.count = 0;
+    this.shellMesh.frustumCulled = false;
+    this.scene.add(this.shellMesh);
 
     // === ZOMBIES (hunched articulated shamblers / runners / armored brutes) ===
     const maxZ = GAME.MAX_ZOMBIES;
@@ -808,6 +773,21 @@ export class LastLaneGame {
       this.returnToMenu();
     });
 
+    if (this.ui.speedBtn) {
+      this.ui.speedBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sfx.unlock();
+        sfx.click();
+        this.speedIdx = (this.speedIdx + 1) % SPEED_MODES.length;
+        const m = SPEED_MODES[this.speedIdx];
+        this.ui.speedBtn.textContent = m.label;
+        this.ui.speedBtn.classList.toggle('fast', m.mult > 1.05);
+        this.ui.speedBtn.classList.toggle('slow', m.mult < 0.95);
+        const note = m.mult > 1.05 ? 'SPEED 1.5× • +30% Coins' : m.mult < 0.95 ? 'SPEED 0.8× • Tactical' : 'SPEED 1× • Normal';
+        this._showToast(note, 'wave', 1.15);
+      });
+    }
+
     this.ui.reviveAdBtn.addEventListener('click', async () => {
       sfx.click();
       const ok = await this.adService.showRewarded('revive', '+10 Soldiers + 3s Shield');
@@ -905,8 +885,18 @@ export class LastLaneGame {
     this.zombies = [];
     this.bullets = [];
     this.particles = [];
+    this.shells = [];
     this.boss = null;
     this.bossMesh.visible = false;
+    this.toastTimer = 0;
+    if (this.ui.toastBanner) this.ui.toastBanner.classList.add('hidden');
+  }
+
+  _showToast(text, kind = 'wave', duration = 1.5) {
+    if (!this.ui.toastBanner) return;
+    this.ui.toastBanner.textContent = text;
+    this.ui.toastBanner.className = `toast-banner ${kind}`;
+    this.toastTimer = duration;
   }
 
   startStage(stageNum) {
@@ -914,7 +904,9 @@ export class LastLaneGame {
     this.stage = Math.max(1, stageNum);
     this.plan = buildStagePlan(this.stage);
     this.dist = 0;
-    this.scrollSpeed = GAME.BASE_SCROLL_SPEED + Math.min(4.2, (this.stage - 1) * 0.45);
+    this.scrollSpeed = GAME.BASE_SCROLL_SPEED + Math.min(4.8, (this.stage - 1) * 0.52);
+    this.waveSpeedMul = 1.0;
+    this.jamTimer = 0;
     this.kills = 0;
     this.runCoins = 0;
     this.squad = 5 + (this.save.armory.startSquad || 0) * 2;
@@ -951,7 +943,7 @@ export class LastLaneGame {
         mode: spec.mode,
         val: spec.val,
         locked: spec.mode === 'mul' && spec.hpToUnlock > 0,
-        hpLeft: spec.hpToUnlock || 0,
+        hpLeft: spec.mode === 'div' ? spec.hpToFlip || 16 : spec.hpToUnlock || 0,
         triggered: false,
         pop: 0,
         labelEntry: makeTextTexture(256, 128),
@@ -1193,8 +1185,24 @@ export class LastLaneGame {
         });
       }
     }
+    // Eject tumbling golden brass shell casings sideways for tactile weapon feel!
+    const shellCount = this.weaponId === 'minigun' ? 2 : 1;
+    for (let k = 0; k < shellCount; k++) {
+      if (this.shells.length >= GAME.MAX_SHELLS) this.shells.shift();
+      this.shells.push({
+        x: this.playerX + 0.3 + (Math.random() - 0.5) * 0.6,
+        y: 0.72,
+        z: GAME.PLAYER_Z - 0.2 + (Math.random() - 0.5) * 0.5,
+        vx: randomBetween(2.2, 4.6),
+        vy: randomBetween(2.4, 4.2),
+        vz: randomBetween(-0.6, 1.8),
+        rx: Math.random() * 6,
+        rz: Math.random() * 6,
+        life: randomBetween(0.55, 0.85),
+      });
+    }
     this.recoil = 1.0;
-    this.muzzleTimer = 0.115;
+    this.muzzleTimer = 0.062;
     sfx.shoot(this.weaponId);
   }
 
@@ -1223,7 +1231,8 @@ export class LastLaneGame {
   _killZombie(idx) {
     const zm = this.zombies[idx];
     this.kills++;
-    this.runCoins += zm.kind === 'brute' ? 4 : 1;
+    const cMult = SPEED_MODES[this.speedIdx]?.coinMult || 1.0;
+    this.runCoins += Math.max(1, Math.round((zm.kind === 'brute' ? 4 : 1) * cMult));
     this._spawnParticles(zm.x, 0.8, zm.z, zm.kind === 'runner' ? '#cf4c4c' : '#6f9c5e', 5, 4.0);
     this.zombies.splice(idx, 1);
     sfx.zombiePop();
@@ -1253,29 +1262,56 @@ export class LastLaneGame {
     gate.triggered = true;
     if (gate.pair) gate.pair.triggered = true;
 
-    if (gate.mode === 'mul') {
-      if (gate.locked) {
-        this.squad = Math.max(0, Math.floor(this.squad * 0.6));
-        this.redFlash = 0.35;
+    const prev = Math.floor(this.squad);
+
+    if (gate.mode === 'div') {
+      if (gate.val > 1) {
+        this.squad = Math.max(0, Math.floor(this.squad / gate.val));
+        this.jamTimer = 2.2;
+        this.redFlash = 0.52;
+        this.shake = Math.max(this.shake, 0.55);
         sfx.gateBad();
-        sfx.haptic(40);
+        sfx.haptic([45, 25, 45]);
+        this._spawnParticles(gate.x, 1.5, gate.z, '#ff4d4d', 18, 7);
+        this._showToast(`÷${gate.val} HIT! −${prev - this.squad} • JAMMED`, 'bad', 1.7);
+      } else {
+        this.squad = Math.min(999, this.squad + 1);
+        this.blueFlash = 0.2;
+        sfx.gateGood();
+        this._showToast('NEUTRALIZED! +1', 'good', 1.0);
+      }
+    } else if (gate.mode === 'mul') {
+      if (gate.locked) {
+        this.squad = Math.max(0, Math.floor(this.squad * 0.5));
+        this.jamTimer = 2.0;
+        this.redFlash = 0.48;
+        this.shake = Math.max(this.shake, 0.48);
+        sfx.gateBad();
+        sfx.haptic([40, 20, 40]);
+        this._showToast(`LOCKED! −${prev - this.squad} • JAMMED`, 'bad', 1.6);
       } else {
         this.squad = Math.min(999, Math.floor(this.squad * gate.val));
-        this.blueFlash = 0.25;
+        this.blueFlash = 0.28;
         sfx.gateGood();
-        this._spawnParticles(gate.x, 1.5, gate.z, '#4db8ff', 14, 6);
+        this._spawnParticles(gate.x, 1.5, gate.z, '#4db8ff', 16, 6);
+        this._showToast(`×${gate.val} SQUAD!`, 'good', 1.2);
       }
     } else {
-      this.squad = clamp(Math.floor(this.squad + gate.val), 0, 999);
-      if (gate.val >= 0) {
+      const delta = Math.round(gate.val);
+      this.squad = clamp(prev + delta, 0, 999);
+      if (delta >= 0) {
         this.blueFlash = 0.22;
         sfx.gateGood();
         this._spawnParticles(gate.x, 1.5, gate.z, '#4db8ff', 12, 5.5);
+        this._showToast(`+${delta} SOLDIERS`, 'good', 1.0);
       } else {
-        this.redFlash = 0.35;
+        this.jamTimer = 1.6;
+        this.redFlash = 0.45;
+        this.shake = Math.max(this.shake, 0.42);
         sfx.gateBad();
-        sfx.haptic(40);
-        this._spawnParticles(gate.x, 1.5, gate.z, '#ff595e', 12, 5.5);
+        sfx.haptic([35, 20, 35]);
+        this._spawnParticles(gate.x, 1.5, gate.z, '#ff595e', 14, 6);
+        this._showToast(`${delta} LOST! • JAMMED`, 'bad', 1.5);
       }
     }
     this.maxSquad = Math.max(this.maxSquad, this.squad);
@@ -1391,8 +1427,20 @@ export class LastLaneGame {
     if (this.blueFlash > 0) this.blueFlash = Math.max(0, this.blueFlash - dt * 1.6);
     if (this.contactCooldown > 0) this.contactCooldown = Math.max(0, this.contactCooldown - dt);
 
-    const activeScroll = this.screen === 'play' ? (this.boss ? 2.6 : this.scrollSpeed) : 6.2;
-    this.roadTex.offset.y += (activeScroll / 165) * 18 * dt;
+    if (this.jamTimer > 0) this.jamTimer = Math.max(0, this.jamTimer - dt);
+    if (this.toastTimer > 0) {
+      this.toastTimer = Math.max(0, this.toastTimer - dt);
+      if (this.toastTimer === 0 && this.ui.toastBanner) {
+        this.ui.toastBanner.classList.add('hidden');
+      }
+    }
+
+    const speedModeMult = SPEED_MODES[this.speedIdx]?.mult || 1.0;
+    const activeScroll =
+      this.screen === 'play'
+        ? (this.boss ? 2.8 : this.scrollSpeed * this.waveSpeedMul) * speedModeMult
+        : 6.2;
+    this.roadTex.offset.y += (activeScroll / 195) * 21 * dt;
 
     for (const sp of this.scrollProps) {
       sp.obj.position.z += activeScroll * dt;
@@ -1412,10 +1460,28 @@ export class LastLaneGame {
       if (p.life <= 0) this.particles.splice(i, 1);
     }
 
+    // Update ejected tumbling brass shell casings
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      const sh = this.shells[i];
+      sh.life -= dt;
+      sh.vy -= 18 * dt;
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      sh.z += (sh.vz + activeScroll * 0.35) * dt;
+      sh.rx += 18 * dt;
+      sh.rz += 14 * dt;
+      if (sh.y < 0.06) {
+        sh.y = 0.06;
+        sh.vy = Math.abs(sh.vy) * 0.38;
+        sh.vx *= 0.65;
+      }
+      if (sh.life <= 0) this.shells.splice(i, 1);
+    }
+
     if (this.screen !== 'play') return;
 
     // Player lateral control
-    const keySpd = 8.4;
+    const keySpd = 8.8;
     if (this.keys.left) this.targetX = clamp(this.targetX - keySpd * dt, -GAME.PLAYER_MAX_X, GAME.PLAYER_MAX_X);
     if (this.keys.right) this.targetX = clamp(this.targetX + keySpd * dt, -GAME.PLAYER_MAX_X, GAME.PLAYER_MAX_X);
     this.playerX += (this.targetX - this.playerX) * Math.min(1, dt * 14);
@@ -1441,17 +1507,25 @@ export class LastLaneGame {
       for (const ev of this.plan.events) {
         if (!ev.done && this.dist >= ev.dist) {
           ev.done = true;
-          if (ev.type === 'gates') this._spawnGatePair(ev);
+          if (ev.type === 'wave') {
+            this.waveSpeedMul = ev.speedMul || 1.0;
+            this._showToast(ev.label, 'wave', 1.65);
+          } else if (ev.type === 'gates') this._spawnGatePair(ev);
           else if (ev.type === 'barrel') this._spawnBarrel(ev);
           else if (ev.type === 'horde') this._spawnHorde(ev);
-          else if (ev.type === 'boss') this._spawnBoss(ev);
+          else if (ev.type === 'boss') {
+            this._showToast('BRIDGE BOSS!', 'bad', 1.8);
+            this._spawnBoss(ev);
+          }
         }
       }
     }
 
-    // Auto-fire
-    const rateScale = 1 + (this.save.armory.fireRate || 0) * 0.14;
-    this.fireAccum += dt * WEAPONS[this.weaponId].fireRate * rateScale;
+    // Auto-fire (reduced by 35% if gun is JAMMED from wrong gate choice!)
+    const rateScale =
+      (1 + (this.save.armory.fireRate || 0) * 0.13) *
+      (this.jamTimer > 0 ? 0.65 : 1.0);
+    this.fireAccum += dt * WEAPONS[this.weaponId].fireRate * rateScale * Math.min(1.25, speedModeMult);
     while (this.fireAccum >= 1) {
       this.fireAccum -= 1;
       this._fireVolley();
@@ -1495,11 +1569,15 @@ export class LastLaneGame {
       b.mesh.scale.set(sc, sc, sc);
 
       if (b.alive && Math.abs(b.z - GAME.PLAYER_Z) < 1.15 && Math.abs(b.x - this.playerX) < 1.45) {
-        // Player collided with an unbroken barrel
+        // Player crashed into an unbroken tire wall — real harsh penalty!
         if (b.kind !== 'tnt') {
-          this.squad = Math.max(0, this.squad - 2);
-          this.redFlash = 0.25;
+          const loss = Math.max(4, Math.ceil(this.squad * 0.35));
+          this.squad = Math.max(0, this.squad - loss);
+          this.redFlash = 0.45;
+          this.shake = Math.max(this.shake, 0.5);
+          this._showToast(`CRASHED! −${loss} SQUAD`, 'bad', 1.4);
           sfx.hurt();
+          sfx.haptic([45, 25, 45]);
           if (this.squad <= 0) this._triggerDeath();
         }
         b.alive = false;
@@ -1518,14 +1596,26 @@ export class LastLaneGame {
       bul.life -= dt;
       bul.x += bul.vx * dt;
       bul.z += bul.vz * dt;
+      if (bul.splash > 0 && Math.random() < 0.55) {
+        this._spawnParticles(bul.x, 0.72, bul.z + 0.3, '#ff9f43', 1, 1.2);
+      }
       let hit = false;
 
-      // Hit gates (shoot to flip red -> blue!)
+      // Hit gates (shoot to neutralize ÷2, unlock ×2, or flip red -> blue!)
       for (const g of this.gates) {
-        if (g.triggered || g.z < -66 || g.z > -0.2) continue;
+        if (g.triggered || g.z < -76 || g.z > -0.2) continue;
         if (Math.abs(bul.z - g.z) < 0.72 && Math.abs(bul.x - g.x) < g.w * 0.5) {
           g.pop = 1;
-          if (g.mode === 'mul' && g.locked) {
+          if (g.mode === 'div' && g.val > 1) {
+            g.hpLeft -= bul.dmg;
+            if (g.hpLeft <= 0) {
+              g.val = 1;
+              sfx.gateFlipGood();
+              this._spawnParticles(g.x, 1.8, g.z, '#52c2ff', 10, 5);
+            } else {
+              sfx.gateTick(12 - g.hpLeft);
+            }
+          } else if (g.mode === 'mul' && g.locked) {
             g.hpLeft -= bul.dmg;
             if (g.hpLeft <= 0) {
               g.locked = false;
@@ -1536,9 +1626,9 @@ export class LastLaneGame {
             }
           } else if (g.mode === 'add') {
             const wasNeg = g.val <= 0;
-            g.val = Math.min(20, g.val + Math.max(0.28, bul.dmg * 0.18));
+            g.val = Math.min(12, g.val + Math.max(0.18, bul.dmg * 0.12));
             if (wasNeg && g.val > 0) {
-              g.val += (this.save.armory.gateBonus || 0) * 2;
+              g.val += this.save.armory.gateBonus || 0;
               sfx.gateFlipGood();
               this._spawnParticles(g.x, 1.8, g.z, '#52c2ff', 10, 5);
             } else {
@@ -1629,7 +1719,7 @@ export class LastLaneGame {
 
       if (zm.z >= GAME.PLAYER_Z - 0.85 && zm.z <= GAME.PLAYER_Z + 0.95 && Math.abs(zm.x - this.playerX) < 1.3) {
         if (this.shieldTimer <= 0 && this.contactCooldown <= 0) {
-          this.squad = Math.max(0, this.squad - (zm.kind === 'brute' ? 3 : 1));
+          this.squad = Math.max(0, this.squad - (zm.kind === 'brute' ? 4 : 1));
           this.contactCooldown = 0.08;
           this.redFlash = 0.25;
           sfx.hurt();
@@ -1685,17 +1775,7 @@ export class LastLaneGame {
     this.soldierHeads.count = visCount;
     this.soldierVisors.count = visCount;
     this.soldierGuns.count = visCount;
-    // Electric cyan gunfire wash hovering just ahead of squad front row
-    if (this.screen === 'play' && this.muzzleTimer > 0 && visCount > 0) {
-      this.gunfireWash.position.set(this.playerX, 0.25, GAME.PLAYER_Z - 1.55 - Math.min(1.1, visCount * 0.03));
-      const wScale = 0.55 + Math.min(1.25, visCount * 0.055);
-      this.gunfireWash.scale.set(wScale, 1, 0.8 + Math.random() * 0.35);
-      this.gunfireWash.material.opacity = clamp((this.muzzleTimer / 0.115) * 0.48, 0, 0.54);
-    } else {
-      this.gunfireWash.material.opacity = 0;
-    }
-
-    // Electric Cyan Muzzle Flash Starburst (tilted toward chase camera!)
+    // Sharp amber-orange muzzle sparks strictly at gun barrel tips (no white fog wash!)
     const flashLimit = this.muzzleTimer > 0 && this.screen === 'play' ? visCount : 0;
     this.soldierFlashes.count = flashLimit;
     this.soldierShadows.count = visCount;
@@ -1766,11 +1846,11 @@ export class LastLaneGame {
       d.updateMatrix();
       this.soldierGuns.setMatrixAt(i, d.matrix);
 
-      // Electric Cyan Muzzle Flash Starburst (angled toward chase camera for bold rear visibility!)
+      // Sharp fiery amber-orange muzzle spark right at gun barrel tip
       if (flashLimit > 0) {
-        const fs = 0.62 + Math.random() * 0.42;
-        d.position.set(sx + 0.25, 0.72 + bob, sz - 0.9 - gunScaleZ * 0.14 + kickZ);
-        d.rotation.set(-0.62, 0, Math.random() * Math.PI);
+        const fs = 0.52 + Math.random() * 0.38;
+        d.position.set(sx + 0.25, 0.68 + bob, sz - 0.88 - gunScaleZ * 0.12 + kickZ);
+        d.rotation.set(-0.52, 0, Math.random() * Math.PI);
         d.scale.set(fs, fs, 1);
         d.updateMatrix();
         this.soldierFlashes.setMatrixAt(i, d.matrix);
@@ -1800,15 +1880,16 @@ export class LastLaneGame {
       m.instanceMatrix.needsUpdate = true;
     });
 
-    // 2. Bullets (bright electric cyan-white tracer streams!)
+    // 2. Real 3D tapered metallic bullet slugs & rockets
     const bc = Math.min(GAME.MAX_BULLETS, this.bullets.length);
     this.bulletMesh.count = bc;
     for (let i = 0; i < bc; i++) {
       const b = this.bullets[i];
       d.position.set(b.x, 0.72, b.z);
-      d.rotation.set(0, Math.atan2(b.vx, b.vz), 0);
-      const s = b.splash > 0 ? 1.8 : 1.0;
-      d.scale.set(s * 0.85, s * 0.85, s * 1.55);
+      // Cylinder rotated +PI/2 puts tip toward +Z; orient cleanly along velocity vector
+      d.rotation.set(0, Math.atan2(b.vx, b.vz) + Math.PI, 0);
+      const s = b.splash > 0 ? 1.85 : 1.05;
+      d.scale.set(s, s, s * (b.splash > 0 ? 1.3 : 1.05));
       d.updateMatrix();
       this.bulletMesh.setMatrixAt(i, d.matrix);
       c.set(b.color);
@@ -1938,6 +2019,19 @@ export class LastLaneGame {
     }
     this.particleMesh.instanceMatrix.needsUpdate = true;
     if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
+
+    // 4b. Ejected tumbling brass shell casings
+    const shc = Math.min(GAME.MAX_SHELLS, this.shells.length);
+    this.shellMesh.count = shc;
+    for (let i = 0; i < shc; i++) {
+      const sh = this.shells[i];
+      d.position.set(sh.x, sh.y, sh.z);
+      d.rotation.set(sh.rx, 0, sh.rz);
+      d.scale.set(1, 1, 1);
+      d.updateMatrix();
+      this.shellMesh.setMatrixAt(i, d.matrix);
+    }
+    this.shellMesh.instanceMatrix.needsUpdate = true;
 
     // 5. Giant Shirtless Muscular Mutant Boss animation + fiery orange hit-flash (photo-3!)
     if (this.boss) {
