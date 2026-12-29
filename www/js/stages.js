@@ -1,29 +1,60 @@
 // Multi-wave escalating stage timeline generator (3 waves + Bridge Boss)
-import { GAME } from './config.js';
+// Scales cleanly across Easy, Medium, and Hard (Hard matches v3 tuning 1:1).
+import { GAME, DIFFICULTY_MODES } from './config.js';
 
 function rand(min, max) {
   return min + Math.random() * (max - min);
 }
 
-export function buildStagePlan(stage) {
+export function buildStagePlan(stage, difficultyId = 'hard') {
+  const diff = DIFFICULTY_MODES[difficultyId] || DIFFICULTY_MODES.hard;
   const events = [];
   const scale = 1 + (stage - 1) * 0.36;
   const distGoal = GAME.STAGE_BASE_DIST + Math.min(220, (stage - 1) * 32);
 
+  const scalePenalty = (val) => {
+    if (val >= 0) return val;
+    return -Math.max(1, Math.round(Math.abs(val) * diff.penaltyMult));
+  };
+
+  const mapGate = (spec) => {
+    if (spec.mode === 'div' && !diff.allowDivGates) {
+      // Soften brutal ÷2 gates into shootable negative add gates on Easy/Medium
+      return {
+        mode: 'add',
+        val: scalePenalty(-6 - stage * 2),
+      };
+    }
+    if (spec.mode === 'add') {
+      return { ...spec, val: scalePenalty(spec.val) };
+    }
+    if (spec.mode === 'mul' && spec.hpToUnlock) {
+      return {
+        ...spec,
+        hpToUnlock: Math.max(8, Math.round(spec.hpToUnlock * diff.enemyHpMult)),
+      };
+    }
+    return { ...spec };
+  };
+
   const pushGates = (dist, left, right) => {
-    events.push({ dist, type: 'gates', left, right, done: false });
+    events.push({ dist, type: 'gates', left: mapGate(left), right: mapGate(right), done: false });
   };
   const pushBarrel = (dist, x, kind, hp, value = null) => {
-    events.push({ dist, type: 'barrel', x, kind, hp: Math.round(hp), value, done: false });
+    const hpScaled =
+      kind === 'tnt'
+        ? Math.max(3, Math.round(hp * Math.max(0.7, diff.enemyHpMult)))
+        : Math.max(6, Math.round(hp * diff.enemyHpMult));
+    events.push({ dist, type: 'barrel', x, kind, hp: hpScaled, value, done: false });
   };
   const pushHorde = (dist, count, kind = 'shambler', spreadX = 3.2, hpMul = 1, center = 0) => {
     events.push({
       dist,
       type: 'horde',
-      count: Math.round(count),
+      count: Math.max(1, Math.round(count * diff.hordeCountMult)),
       kind,
       spreadX,
-      hp: Math.max(1, Math.round(hpMul * (1 + (stage - 1) * 0.48))),
+      hp: Math.max(1, Math.round(hpMul * (1 + (stage - 1) * 0.48) * diff.enemyHpMult)),
       center,
       done: false,
     });
@@ -91,17 +122,17 @@ export function buildStagePlan(stage) {
   }
 
   // === Boss Wave ===
-  const bossHp = Math.round(310 * scale * (1 + Math.max(0, stage - 1) * 0.34));
+  const bossHp = Math.max(40, Math.round(310 * scale * (1 + Math.max(0, stage - 1) * 0.34) * diff.bossHpMult));
   events.push({
     dist: distGoal,
     type: 'boss',
     hp: bossHp,
-    escortCount: 14 + stage * 2,
+    escortCount: Math.max(4, Math.round((14 + stage * 2) * diff.hordeCountMult)),
     done: false,
   });
 
   events.sort((a, b) => a.dist - b.dist);
-  return { stage, distGoal, events, bossHp };
+  return { stage, difficultyId: diff.id, distGoal, events, bossHp };
 }
 
 export function randomBetween(a, b) {
