@@ -1,6 +1,6 @@
 // Multi-wave escalating stage timeline generator (3 waves + Bridge Boss)
 // Scales cleanly across Easy, Medium, and Hard (Hard matches v3 tuning 1:1).
-import { GAME, DIFFICULTY_MODES } from './config.js';
+import { GAME, DIFFICULTY_MODES } from './config.js?v=6';
 
 function rand(min, max) {
   return min + Math.random() * (max - min);

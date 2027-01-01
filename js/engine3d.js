@@ -11,11 +11,11 @@ import {
   armoryFireRateMult,
   armoryStartSquadBonus,
   armoryGateBonus,
-} from './config.js';
-import { buildStagePlan, randomBetween } from './stages.js';
-import { sfx } from './audio.js';
-import { loadSave, persistSave, resetSave } from './storage.js';
-import { AdService } from './ads.js';
+} from './config.js?v=6';
+import { buildStagePlan, randomBetween } from './stages.js?v=6';
+import { sfx } from './audio.js?v=6';
+import { loadSave, persistSave, resetSave } from './storage.js?v=6';
+import { AdService } from './ads.js?v=6';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -790,10 +790,18 @@ export class LastLaneGame {
         this._openArmory();
       });
     }
+    const disarmReset = () => {
+      clearTimeout(this._resetTimer);
+      this._resetArmed = false;
+      if (this.ui.armoryResetBtn) {
+        this.ui.armoryResetBtn.textContent = 'Reset Progress';
+        this.ui.armoryResetBtn.classList.remove('armed');
+      }
+    };
     this.ui.armoryCloseBtn.addEventListener('click', () => {
       sfx.click();
       this.ui.armoryOverlay.classList.add('hidden');
-      this._resetArmed = false;
+      disarmReset();
       if (this._armoryFromResult && (this.screen === 'victory' || this.screen === 'gameover')) {
         this._armoryFromResult = false;
         this._refreshResultHint();
@@ -803,30 +811,26 @@ export class LastLaneGame {
       }
     });
     if (this.ui.armoryResetBtn) {
-      this.ui.armoryResetBtn.addEventListener('click', () => {
+      this.ui.armoryResetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sfx.unlock();
         sfx.click();
         if (!this._resetArmed) {
           this._resetArmed = true;
-          this.ui.armoryResetBtn.textContent = 'Tap again to reset all coins & upgrades';
+          this.ui.armoryResetBtn.textContent = '⚠ Tap Again to Confirm Reset';
           this.ui.armoryResetBtn.classList.add('armed');
+          this._showToast('TAP AGAIN TO RESET', 'bad', 1.8);
           clearTimeout(this._resetTimer);
-          this._resetTimer = setTimeout(() => {
-            this._resetArmed = false;
-            this.ui.armoryResetBtn.textContent = 'Reset Progress';
-            this.ui.armoryResetBtn.classList.remove('armed');
-          }, 4000);
+          this._resetTimer = setTimeout(disarmReset, 5000);
           return;
         }
-        clearTimeout(this._resetTimer);
-        this._resetArmed = false;
+        disarmReset();
         this.save = resetSave();
         this.difficultyId = this.save.difficulty || 'hard';
-        this.ui.armoryResetBtn.textContent = 'Reset Progress';
-        this.ui.armoryResetBtn.classList.remove('armed');
         this._armoryFromResult = false;
         this.ui.armoryOverlay.classList.add('hidden');
         this.returnToMenu();
-        this._showToast('PROGRESS RESET', 'wave', 1.4);
+        this._showToast('PROGRESS RESET!', 'good', 1.8);
       });
     }
 
