@@ -36,7 +36,9 @@ const ui = {
 
   armoryOverlay: el('armory-overlay'),
   armoryCoins: el('armory-coins'),
+  armoryCapNote: el('armory-cap-note'),
   armoryList: el('armory-list'),
+  armoryResetBtn: el('armory-reset-btn'),
   armoryCloseBtn: el('armory-close-btn'),
 
   reviveOverlay: el('revive-overlay'),
@@ -48,12 +50,14 @@ const ui = {
   resBadge: el('res-badge'),
   resTitle: el('res-title'),
   resSub: el('res-sub'),
+  resHint: el('res-hint'),
   resKills: el('res-kills'),
   resSquad: el('res-squad'),
   resCoins: el('res-coins'),
   doubleCoinsBtn: el('double-coins-btn'),
   nextBtn: el('next-btn'),
   shareBtn: el('share-btn'),
+  resArmoryBtn: el('res-armory-btn'),
   resMenuBtn: el('res-menu-btn'),
 
   adModal: {

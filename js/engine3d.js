@@ -1,8 +1,20 @@
 import * as THREE from '../vendor/three.module.js';
-import { GAME, WEAPONS, SPEED_MODES, DIFFICULTY_MODES, ARMORY_ITEMS, armoryCost } from './config.js';
+import {
+  GAME,
+  WEAPONS,
+  SPEED_MODES,
+  DIFFICULTY_MODES,
+  ARMORY_ITEMS,
+  armoryCapForStage,
+  armoryCost,
+  armoryDamageMult,
+  armoryFireRateMult,
+  armoryStartSquadBonus,
+  armoryGateBonus,
+} from './config.js';
 import { buildStagePlan, randomBetween } from './stages.js';
 import { sfx } from './audio.js';
-import { loadSave, persistSave } from './storage.js';
+import { loadSave, persistSave, resetSave } from './storage.js';
 import { AdService } from './ads.js';
 
 function clamp(v, lo, hi) {
@@ -766,13 +778,57 @@ export class LastLaneGame {
     this.ui.armoryBtn.addEventListener('click', () => {
       sfx.unlock();
       sfx.click();
+      this._armoryFromResult = false;
       this._openArmory();
     });
+    if (this.ui.resArmoryBtn) {
+      this.ui.resArmoryBtn.addEventListener('click', () => {
+        sfx.unlock();
+        sfx.click();
+        this._armoryFromResult = true;
+        this.ui.resultOverlay.classList.add('hidden');
+        this._openArmory();
+      });
+    }
     this.ui.armoryCloseBtn.addEventListener('click', () => {
       sfx.click();
       this.ui.armoryOverlay.classList.add('hidden');
-      this._syncMenu();
+      this._resetArmed = false;
+      if (this._armoryFromResult && (this.screen === 'victory' || this.screen === 'gameover')) {
+        this._armoryFromResult = false;
+        this._refreshResultHint();
+        this.ui.resultOverlay.classList.remove('hidden');
+      } else {
+        this._syncMenu();
+      }
     });
+    if (this.ui.armoryResetBtn) {
+      this.ui.armoryResetBtn.addEventListener('click', () => {
+        sfx.click();
+        if (!this._resetArmed) {
+          this._resetArmed = true;
+          this.ui.armoryResetBtn.textContent = 'Tap again to reset all coins & upgrades';
+          this.ui.armoryResetBtn.classList.add('armed');
+          clearTimeout(this._resetTimer);
+          this._resetTimer = setTimeout(() => {
+            this._resetArmed = false;
+            this.ui.armoryResetBtn.textContent = 'Reset Progress';
+            this.ui.armoryResetBtn.classList.remove('armed');
+          }, 4000);
+          return;
+        }
+        clearTimeout(this._resetTimer);
+        this._resetArmed = false;
+        this.save = resetSave();
+        this.difficultyId = this.save.difficulty || 'hard';
+        this.ui.armoryResetBtn.textContent = 'Reset Progress';
+        this.ui.armoryResetBtn.classList.remove('armed');
+        this._armoryFromResult = false;
+        this.ui.armoryOverlay.classList.add('hidden');
+        this.returnToMenu();
+        this._showToast('PROGRESS RESET', 'wave', 1.4);
+      });
+    }
 
     this.ui.muteBtn.addEventListener('click', () => {
       sfx.unlock();
@@ -834,6 +890,7 @@ export class LastLaneGame {
       this.ui.resCoins.textContent = `+${this.runCoins}`;
       this.ui.doubleCoinsBtn.disabled = true;
       this.ui.doubleCoinsBtn.textContent = '2× Coins Claimed ✓';
+      this._refreshResultHint();
       sfx.gateGood();
     });
 
@@ -864,12 +921,33 @@ export class LastLaneGame {
     return DIFFICULTY_MODES[this.difficultyId] || DIFFICULTY_MODES.hard;
   }
 
+  _armoryCap() {
+    return armoryCapForStage(this.save.bestStage || 1);
+  }
+
+  _hasUpgradableSlot() {
+    const cap = this._armoryCap();
+    return ARMORY_ITEMS.some((item) => (this.save.armory[item.id] || 0) < cap);
+  }
+
+  _canAffordUpgrade() {
+    const cap = this._armoryCap();
+    return ARMORY_ITEMS.some((item) => {
+      const lvl = this.save.armory[item.id] || 0;
+      return lvl < cap && this.save.coins >= armoryCost(item, lvl);
+    });
+  }
+
   _syncMenu() {
     const diff = this._diff();
+    const canBuy = this._canAffordUpgrade();
+    const stuck = (this.save.lossStreak || 0) >= 2;
     this.ui.menuStage.textContent = `S${this.save.bestStage || 1}`;
     this.ui.menuCoins.textContent = `${this.save.coins}`;
     this.ui.menuKills.textContent = `${this.save.bestKills || 0}`;
     this.ui.playBtnLabel.textContent = `PLAY STAGE ${this.save.bestStage || 1} (${diff.label})`;
+    this.ui.armoryBtn.textContent = canBuy ? 'Armory Upgrades • READY' : 'Armory Upgrades';
+    this.ui.armoryBtn.classList.toggle('btn-pulse', canBuy && stuck);
     if (this.ui.diffDesc) this.ui.diffDesc.textContent = diff.desc;
     [
       ['easy', this.ui.diffEasy],
@@ -885,7 +963,7 @@ export class LastLaneGame {
   returnToMenu() {
     this._clearEntities();
     this.screen = 'menu';
-    this.squad = 5 + (this.save.armory.startSquad || 0) * 2 + this._diff().startSquadBonus;
+    this.squad = 5 + armoryStartSquadBonus(this.save.armory.startSquad || 0) + this._diff().startSquadBonus;
     this.playerX = 0;
     this.targetX = 0;
     this.weaponId = 'rifle';
@@ -940,7 +1018,7 @@ export class LastLaneGame {
     this.jamTimer = 0;
     this.kills = 0;
     this.runCoins = 0;
-    this.squad = 5 + (this.save.armory.startSquad || 0) * 2 + diff.startSquadBonus;
+    this.squad = 5 + armoryStartSquadBonus(this.save.armory.startSquad || 0) + diff.startSquadBonus;
     this.maxSquad = this.squad;
     this.playerX = 0;
     this.targetX = 0;
@@ -1190,7 +1268,7 @@ export class LastLaneGame {
 
   _fireVolley() {
     const w = WEAPONS[this.weaponId];
-    const dmgScale = 1 + (this.save.armory.damage || 0) * 0.18;
+    const dmgScale = armoryDamageMult(this.save.armory.damage || 0);
     // Squad DPS scales smoothly with diminishing returns past 25 so huge squads feel godlike without lagging
     const powerFactor = Math.min(20, this.squad) + Math.max(0, this.squad - 20) * 0.55;
     const volleyCount = Math.min(6, Math.max(1, Math.ceil(this.squad / 5)));
@@ -1282,7 +1360,7 @@ export class LastLaneGame {
       this._spawnParticles(this.boss.x, 2.2, this.boss.z, '#ff9f43', 32, 10);
       this._spawnParticles(this.boss.x, 2.4, this.boss.z, '#70a1ff', 22, 9);
       this.kills += 15;
-      this.runCoins += Math.round((30 + this.stage * 12) * this._diff().coinMult);
+      this.runCoins += Math.round((30 + this.stage * 14) * (this._diff().bossCoinMult || 1.0));
       this.boss = null;
       this.bossMesh.visible = false;
       this.ui.bossHud.classList.add('hidden');
@@ -1377,11 +1455,13 @@ export class LastLaneGame {
     this.screen = won ? 'victory' : 'gameover';
     if (won) {
       sfx.victory();
+      this.save.lossStreak = 0;
       if (this.stage + 1 > (this.save.bestStage || 1)) {
         this.save.bestStage = this.stage + 1;
       }
     } else {
       sfx.defeat();
+      this.save.lossStreak = (this.save.lossStreak || 0) + 1;
     }
     if (this.kills > (this.save.bestKills || 0)) {
       this.save.bestKills = this.kills;
@@ -1408,7 +1488,35 @@ export class LastLaneGame {
     this.ui.doubleCoinsBtn.textContent =
       this.runCoins > 0 ? `▶ Watch Ad: 2× Coins (+${this.runCoins})` : 'No Coins to Double';
     this.ui.shareBtn.textContent = 'Copy Run Card';
+    this._refreshResultHint();
     this.ui.resultOverlay.classList.remove('hidden');
+  }
+
+  _refreshResultHint() {
+    if (!this.ui.resHint || !this.ui.resArmoryBtn) return;
+    const canBuy = this._canAffordUpgrade();
+    const hasRoom = this._hasUpgradableSlot();
+    const stuck = !this.lastWon && (this.save.lossStreak || 0) >= 2;
+
+    this.ui.resArmoryBtn.textContent = canBuy ? 'Armory • BUY' : 'Armory';
+    this.ui.resArmoryBtn.classList.toggle('btn-pulse', canBuy && stuck);
+
+    if (!stuck) {
+      this.ui.resHint.classList.add('hidden');
+      return;
+    }
+
+    this.ui.resHint.classList.remove('hidden');
+    if (canBuy) {
+      this.ui.resHint.className = 'upgrade-hint can-buy';
+      this.ui.resHint.textContent = `💡 Tough wave! You have enough coins right now — upgrade your army in the Armory to clear Stage ${this.stage} easier.`;
+    } else if (hasRoom) {
+      this.ui.resHint.className = 'upgrade-hint';
+      this.ui.resHint.textContent = `💡 Lost ${this.save.lossStreak}× in a row. Earn more coins (or grab 2× Coins above) and upgrade your army to beat Stage ${this.stage} easier!`;
+    } else {
+      this.ui.resHint.className = 'upgrade-hint';
+      this.ui.resHint.textContent = `💡 Army is capped for Stage ${this.stage}. Shoot Red gates blue, avoid ÷2 gates, or try 0.8× Tactical speed.`;
+    }
   }
 
   async _shareRun() {
@@ -1428,27 +1536,34 @@ export class LastLaneGame {
 
   _openArmory() {
     const render = () => {
+      const stage = this.save.bestStage || 1;
+      const cap = this._armoryCap();
       this.ui.armoryCoins.textContent = `${this.save.coins}`;
+      if (this.ui.armoryCapNote) {
+        this.ui.armoryCapNote.textContent = `Stage ${stage} cap: Lv.${cap} (+2 buffer • clear stages to unlock more)`;
+      }
       this.ui.armoryList.innerHTML = '';
       for (const item of ARMORY_ITEMS) {
         const lvl = this.save.armory[item.id] || 0;
-        const maxed = lvl >= item.maxLevel;
+        const capped = lvl >= cap;
+        const displayCap = Math.max(cap, lvl);
         const cost = armoryCost(item, lvl);
-        const ok = !maxed && this.save.coins >= cost;
+        const ok = !capped && this.save.coins >= cost;
         const row = document.createElement('div');
         row.className = 'ws-row';
         row.innerHTML = `
           <div>
-            <div class="ws-name">${item.name} <span class="ws-lvl">Lv.${lvl}/${item.maxLevel}</span></div>
+            <div class="ws-name">${item.name} <span class="ws-lvl">Lv.${lvl}/${displayCap}</span></div>
             <div class="ws-desc">${item.desc}</div>
           </div>
-          <button type="button" class="ws-buy" ${ok ? '' : 'disabled'}>${maxed ? 'MAX' : `● ${cost}`}</button>
+          <button type="button" class="ws-buy" ${ok ? '' : 'disabled'}>${capped ? `CAP S${stage}` : `● ${cost}`}</button>
         `;
         row.querySelector('button').addEventListener('click', () => {
           if (!ok) return;
           sfx.gateGood();
           this.save.coins -= cost;
           this.save.armory[item.id] = lvl + 1;
+          this.save.lossStreak = 0; // player responded to the hint — reset nagging
           persistSave(this.save);
           render();
           this._syncMenu();
@@ -1565,7 +1680,7 @@ export class LastLaneGame {
 
     // Auto-fire (reduced by 35% if gun is JAMMED from wrong gate choice!)
     const rateScale =
-      (1 + (this.save.armory.fireRate || 0) * 0.13) *
+      armoryFireRateMult(this.save.armory.fireRate || 0) *
       (this.jamTimer > 0 ? 0.65 : 1.0);
     this.fireAccum += dt * WEAPONS[this.weaponId].fireRate * rateScale * Math.min(1.25, speedModeMult);
     while (this.fireAccum >= 1) {
@@ -1672,7 +1787,7 @@ export class LastLaneGame {
             const wasNeg = g.val <= 0;
             g.val = Math.min(diff.gateCap, g.val + Math.max(0.18, bul.dmg * 0.12) * diff.gateRampMult);
             if (wasNeg && g.val > 0) {
-              g.val += this.save.armory.gateBonus || 0;
+              g.val += armoryGateBonus(this.save.armory.gateBonus || 0);
               sfx.gateFlipGood();
               this._spawnParticles(g.x, 1.8, g.z, '#52c2ff', 10, 5);
             } else {
