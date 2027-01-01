@@ -1,4 +1,4 @@
-import { LastLaneGame } from './engine3d.js';
+import { LastLaneGame } from './engine3d.js?v=6';
 
 const el = (id) => document.getElementById(id);
 

@@ -16,10 +16,17 @@ const DEFAULTS = {
   },
 };
 
+function cloneDefaults() {
+  return {
+    ...DEFAULTS,
+    armory: { ...DEFAULTS.armory },
+  };
+}
+
 export function loadSave() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return structuredClone(DEFAULTS);
+    if (!raw) return cloneDefaults();
     const data = JSON.parse(raw);
     return {
       ...DEFAULTS,
@@ -30,7 +37,7 @@ export function loadSave() {
       },
     };
   } catch (_) {
-    return structuredClone(DEFAULTS);
+    return cloneDefaults();
   }
 }
 
@@ -41,7 +48,10 @@ export function persistSave(s) {
 }
 
 export function resetSave() {
-  const fresh = structuredClone(DEFAULTS);
+  try {
+    localStorage.removeItem(KEY);
+  } catch (_) {}
+  const fresh = cloneDefaults();
   persistSave(fresh);
   return fresh;
 }
