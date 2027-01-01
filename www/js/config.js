@@ -74,7 +74,7 @@ export const SPEED_MODES = [
   { mult: 0.78, label: '0.8×', coinMult: 0.9 },
 ];
 
-// 'hard' preserves the exact v3 tuning 1:1. 'medium' and 'easy' soften scaling cleanly.
+// Hard rewards clearing the boss instead of punishing the player with a stingier economy.
 export const DIFFICULTY_MODES = {
   easy: {
     id: 'easy',
@@ -95,6 +95,7 @@ export const DIFFICULTY_MODES = {
     lockedMulKeep: 0.82,
     bruteDmg: 1,
     coinMult: 0.75,
+    bossCoinMult: 0.85,
   },
   medium: {
     id: 'medium',
@@ -115,11 +116,12 @@ export const DIFFICULTY_MODES = {
     lockedMulKeep: 0.68,
     bruteDmg: 2,
     coinMult: 1.0,
+    bossCoinMult: 1.15,
   },
   hard: {
     id: 'hard',
     label: 'HARD',
-    desc: 'Original brutal v3 • ÷2 gates • Gun jams • +25% Coins',
+    desc: 'Brutal v3 • ÷2 gates • Gun jams • 1.6× Boss Bonus',
     scrollMult: 1.0,
     enemyHpMult: 1.0,
     hordeCountMult: 1.0,
@@ -134,7 +136,8 @@ export const DIFFICULTY_MODES = {
     tireCrashMin: 4,
     lockedMulKeep: 0.5,
     bruteDmg: 4,
-    coinMult: 1.25,
+    coinMult: 0.85,
+    bossCoinMult: 1.6,
   },
 };
 
@@ -143,36 +146,53 @@ export const ARMORY_ITEMS = [
     id: 'damage',
     name: 'Firepower',
     desc: '+16% bullet damage per level',
-    baseCost: 50,
-    stepCost: 55,
-    maxLevel: 6,
+    baseCost: 55,
   },
   {
     id: 'fireRate',
     name: 'Fire Rate',
-    desc: '+13% attack speed per level',
-    baseCost: 55,
-    stepCost: 60,
-    maxLevel: 6,
+    desc: '+10% speed/lv (+5% after Lv.10)',
+    baseCost: 60,
   },
   {
     id: 'startSquad',
     name: 'Start Squad',
-    desc: '+2 starting soldiers per level',
+    desc: '+2 up to Lv.5, +1 after (max +20)',
     baseCost: 75,
-    stepCost: 85,
-    maxLevel: 5,
   },
   {
     id: 'gateBonus',
     name: 'Gate Hack',
-    desc: '+1 bonus when flipping Red→Blue',
+    desc: '+1 bonus on Red→Blue flip (max +12)',
     baseCost: 60,
-    stepCost: 65,
-    maxLevel: 5,
   },
 ];
 
+// Soft dynamic cap: unlocks with stage progress while leaving room (+2, min 3) to power past walls.
+export function armoryCapForStage(stage) {
+  return Math.max(3, (stage || 1) + 2);
+}
+
+// Curved cost growth so late levels stay rewarding and give 2× Coins ads real value.
 export function armoryCost(item, level) {
-  return item.baseCost + level * item.stepCost;
+  const raw = item.baseCost * Math.pow(1.25, level) + level * 35;
+  return Math.max(10, Math.round(raw / 5) * 5);
+}
+
+export function armoryDamageMult(level) {
+  return 1 + (level || 0) * 0.16;
+}
+
+export function armoryFireRateMult(level) {
+  const l = level || 0;
+  return 1 + Math.min(l, 10) * 0.1 + Math.max(0, l - 10) * 0.05;
+}
+
+export function armoryStartSquadBonus(level) {
+  const l = level || 0;
+  return Math.min(20, Math.min(l, 5) * 2 + Math.max(0, l - 5));
+}
+
+export function armoryGateBonus(level) {
+  return Math.min(12, level || 0);
 }

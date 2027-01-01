@@ -48,13 +48,14 @@ export function buildStagePlan(stage, difficultyId = 'hard') {
     events.push({ dist, type: 'barrel', x, kind, hp: hpScaled, value, done: false });
   };
   const pushHorde = (dist, count, kind = 'shambler', spreadX = 3.2, hpMul = 1, center = 0) => {
+    const hpScale = 1 + (stage - 1) * 0.56 + Math.pow(Math.max(0, stage - 5), 1.32) * 0.14;
     events.push({
       dist,
       type: 'horde',
       count: Math.max(1, Math.round(count * diff.hordeCountMult)),
       kind,
       spreadX,
-      hp: Math.max(1, Math.round(hpMul * (1 + (stage - 1) * 0.48) * diff.enemyHpMult)),
+      hp: Math.max(1, Math.round(hpMul * hpScale * diff.enemyHpMult)),
       center,
       done: false,
     });
@@ -122,7 +123,11 @@ export function buildStagePlan(stage, difficultyId = 'hard') {
   }
 
   // === Boss Wave ===
-  const bossHp = Math.max(40, Math.round(310 * scale * (1 + Math.max(0, stage - 1) * 0.34) * diff.bossHpMult));
+  const lateBoost = 1 + Math.max(0, stage - 5) * 0.08;
+  const bossHp = Math.max(
+    40,
+    Math.round(310 * scale * (1 + Math.max(0, stage - 1) * 0.34) * lateBoost * diff.bossHpMult)
+  );
   events.push({
     dist: distGoal,
     type: 'boss',

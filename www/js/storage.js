@@ -6,6 +6,7 @@ const DEFAULTS = {
   bestKills: 0,
   muted: false,
   adsWatched: 0,
+  lossStreak: 0,
   difficulty: 'hard',
   armory: {
     damage: 0,
@@ -37,4 +38,10 @@ export function persistSave(s) {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch (_) {}
+}
+
+export function resetSave() {
+  const fresh = structuredClone(DEFAULTS);
+  persistSave(fresh);
+  return fresh;
 }

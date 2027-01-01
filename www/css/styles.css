@@ -609,3 +609,57 @@ body {
   font-weight: 900;
   color: var(--amber);
 }
+
+/* Dynamic Armory & Loss-streak Upgrade Hints */
+.armory-cap-note {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--blue-bright);
+  background: rgba(47, 150, 255, 0.12);
+  border: 1px solid rgba(47, 150, 255, 0.3);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+
+.upgrade-hint {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.38;
+  color: #ffe8a3;
+  background: rgba(245, 184, 46, 0.14);
+  border: 1px solid rgba(245, 184, 46, 0.5);
+  border-radius: 12px;
+  padding: 9px 11px;
+  text-align: left;
+}
+
+.upgrade-hint.can-buy {
+  color: #e6f5ff;
+  background: rgba(47, 150, 255, 0.18);
+  border-color: rgba(110, 200, 255, 0.65);
+}
+
+.btn-pulse {
+  animation: armoryPulse 1.6s ease-in-out infinite;
+  border-color: rgba(245, 184, 46, 0.8) !important;
+  background: rgba(245, 184, 46, 0.2) !important;
+  color: #ffe69a !important;
+}
+
+@keyframes armoryPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 184, 46, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(245, 184, 46, 0); }
+}
+
+.btn-reset {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  opacity: 0.72;
+  padding: 4px 8px;
+}
+
+.btn-reset.armed {
+  color: #ff8f87;
+  opacity: 1;
+}

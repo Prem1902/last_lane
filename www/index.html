@@ -8,7 +8,7 @@
   <title>LAST LANE 3D</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231b2833'/%3E%3Crect x='14' y='18' width='36' height='28' rx='8' fill='%232f96ff'/%3E%3Ctext x='32' y='39' font-size='22' font-weight='900' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%C3%972%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./css/styles.css?v=4" />
+  <link rel="stylesheet" href="./css/styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -86,7 +86,7 @@
               <button type="button" class="diff-btn" data-mode="medium" id="diff-medium">MEDIUM</button>
               <button type="button" class="diff-btn active hard" data-mode="hard" id="diff-hard">HARD</button>
             </div>
-            <div class="diff-desc" id="diff-desc">Original brutal v3 • ÷2 gates • Gun jams • +25% Coins</div>
+            <div class="diff-desc" id="diff-desc">Brutal v3 • ÷2 gates • Gun jams • 1.6× Boss Bonus</div>
           </div>
 
           <button type="button" class="btn btn-primary" id="play-btn">
@@ -109,8 +109,10 @@
           <div class="kicker">Permanent Upgrades</div>
           <h2 style="margin:0;font-size:24px;font-weight:900;">ARMORY</h2>
           <div class="menu-sub">Coins: <strong style="color:#f5b82e" id="armory-coins">0</strong></div>
+          <div class="armory-cap-note" id="armory-cap-note">Stage 1 cap: Lv.3 (Clear stages to unlock higher)</div>
           <div class="ws-list" id="armory-list"></div>
           <button type="button" class="btn btn-secondary" id="armory-close-btn">Back</button>
+          <button type="button" class="btn btn-ghost btn-reset" id="armory-reset-btn">Reset Progress</button>
         </div>
       </section>
 
@@ -150,12 +152,17 @@
             </div>
           </div>
 
+          <div class="upgrade-hint hidden" id="res-hint"></div>
+
           <button type="button" class="btn btn-ad" id="double-coins-btn">▶ Watch Ad: 2× Coins</button>
           <div class="row-2">
             <button type="button" class="btn btn-primary" id="next-btn">RETRY</button>
-            <button type="button" class="btn btn-secondary" id="share-btn">Copy Run Card</button>
+            <button type="button" class="btn btn-secondary" id="res-armory-btn">Armory</button>
           </div>
-          <button type="button" class="btn btn-ghost" id="res-menu-btn">Menu / Armory</button>
+          <div class="row-2">
+            <button type="button" class="btn btn-ghost" id="share-btn">Copy Run Card</button>
+            <button type="button" class="btn btn-ghost" id="res-menu-btn">Menu</button>
+          </div>
         </div>
       </section>
 
@@ -175,6 +182,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/main.js?v=4"></script>
+  <script type="module" src="./js/main.js?v=5"></script>
 </body>
 </html>
