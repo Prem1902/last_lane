@@ -11,11 +11,18 @@ import {
   armoryFireRateMult,
   armoryStartSquadBonus,
   armoryGateBonus,
-} from './config.js?v=6';
-import { buildStagePlan, randomBetween } from './stages.js?v=6';
-import { sfx } from './audio.js?v=6';
-import { loadSave, persistSave, resetSave } from './storage.js?v=6';
-import { AdService } from './ads.js?v=6';
+} from './config.js?v=7';
+import { buildStagePlan, randomBetween } from './stages.js?v=7';
+import { sfx } from './audio.js?v=7';
+import { loadSave, persistSave, resetSave } from './storage.js?v=7';
+import { AdService } from './ads.js?v=7';
+
+const ARMORY_ICONS = {
+  damage: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>',
+  fireRate: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  startSquad: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="8" r="2.4"/><path d="M21 20v-1.5a3.5 3.5 0 0 0-2.5-3.3"/></svg>',
+  gateBonus: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg>',
+};
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -168,12 +175,15 @@ export class LastLaneGame {
     this.contactCooldown = 0;
     this.speedIdx = 0;
     this.difficultyId = DIFFICULTY_MODES[this.save.difficulty] ? this.save.difficulty : 'hard';
+    this.gfxQuality = this.save.gfxQuality === 'low' ? 'low' : 'high';
     this.waveSpeedMul = 1.0;
     this.jamTimer = 0;
     this.toastTimer = 0;
+    this.dragHintTimer = 0;
 
     this.gates = [];
     this.barrels = [];
+    this.pickups = [];
     this.zombies = [];
     this.bullets = [];
     this.particles = [];
@@ -196,6 +206,7 @@ export class LastLaneGame {
     this._initEnvironment();
     this._initPools();
     this._initBossModel();
+    this._applyGfxQuality();
     this._bindEvents();
     this._syncMenu();
     this._syncMuteIcon();
@@ -210,24 +221,37 @@ export class LastLaneGame {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.shadowMap.enabled = this.gfxQuality === 'high';
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#6b9fc9');
-    this.scene.fog = new THREE.Fog('#9abbd4', 46, 118);
+    this.scene.background = new THREE.Color('#5a92c4');
+    this.scene.fog = new THREE.Fog('#8eb4d1', 44, 114);
 
-    // Bright sunlit daylight hemisphere + strong crisp directional sunlight
-    const hemi = new THREE.HemisphereLight('#d6ecff', '#585c61', 1.35);
+    // Balanced crisp daylight: cool sky fill + strong warm directional sun with soft shadows
+    const hemi = new THREE.HemisphereLight('#cfe8ff', '#454b52', 0.92);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight('#fff6e5', 1.85);
-    sun.position.set(16, 28, 12);
+    const sun = new THREE.DirectionalLight('#fff2d6', 1.68);
+    sun.position.set(16, 26, 12);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 4;
+    sun.shadow.camera.far = 92;
+    sun.shadow.camera.left = -10;
+    sun.shadow.camera.right = 10;
+    sun.shadow.camera.top = 18;
+    sun.shadow.camera.bottom = -46;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.03;
+    this.sunLight = sun;
     this.scene.add(sun);
 
-    const rim = new THREE.DirectionalLight('#8ad0ff', 0.45);
+    const rim = new THREE.DirectionalLight('#7cc6ff', 0.36);
     rim.position.set(-14, 10, -10);
     this.scene.add(rim);
 
@@ -238,19 +262,21 @@ export class LastLaneGame {
 
     this.gateGroup = new THREE.Group();
     this.barrelGroup = new THREE.Group();
+    this.pickupGroup = new THREE.Group();
     this.scene.add(this.gateGroup);
     this.scene.add(this.barrelGroup);
+    this.scene.add(this.pickupGroup);
 
-    // Seamless daytime sky gradient matching fog #9abbd4 at horizon
+    // Rich daytime sky gradient matching fog #8eb4d1 at horizon
     const skyC = document.createElement('canvas');
     skyC.width = 4;
     skyC.height = 256;
     const sc = skyC.getContext('2d');
     const sg = sc.createLinearGradient(0, 0, 0, 256);
-    sg.addColorStop(0.0, '#447eb0');
-    sg.addColorStop(0.55, '#76a9d2');
-    sg.addColorStop(0.82, '#9abbd4');
-    sg.addColorStop(1.0, '#9abbd4');
+    sg.addColorStop(0.0, '#2a669f');
+    sg.addColorStop(0.5, '#629bc9');
+    sg.addColorStop(0.84, '#8eb4d1');
+    sg.addColorStop(1.0, '#8eb4d1');
     sc.fillStyle = sg;
     sc.fillRect(0, 0, 4, 256);
     const skyTex = new THREE.CanvasTexture(skyC);
@@ -269,68 +295,152 @@ export class LastLaneGame {
   }
 
   _initEnvironment() {
-    // Clean, smooth, sunlit concrete highway asphalt extending far into fog
+    // Rich weathered charcoal PBR asphalt (albedo + roughness + bump maps) so shadows & bullets pop!
     const roadCanvas = document.createElement('canvas');
     roadCanvas.width = 512;
     roadCanvas.height = 512;
     const rc = roadCanvas.getContext('2d');
-    rc.fillStyle = '#a8a39a';
+
+    const roughCanvas = document.createElement('canvas');
+    roughCanvas.width = 512;
+    roughCanvas.height = 512;
+    const rgc = roughCanvas.getContext('2d');
+
+    rc.fillStyle = '#3d4349';
     rc.fillRect(0, 0, 512, 512);
-    // Subtle grit texture
-    for (let i = 0; i < 1600; i++) {
-      const a = Math.random() * 0.06;
-      rc.fillStyle = Math.random() < 0.5 ? `rgba(255,250,240,${a})` : `rgba(55,52,48,${a + 0.025})`;
-      rc.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
+    rgc.fillStyle = '#d6d6d6';
+    rgc.fillRect(0, 0, 512, 512);
+
+    // Asphalt mineral aggregate grit
+    for (let i = 0; i < 4200; i++) {
+      const gx = Math.random() * 512;
+      const gy = Math.random() * 512;
+      const sz = Math.random() < 0.7 ? 2 : 3;
+      const a = 0.04 + Math.random() * 0.09;
+      rc.fillStyle = Math.random() < 0.5 ? `rgba(180,188,196,${a})` : `rgba(18,22,26,${a + 0.04})`;
+      rc.fillRect(gx, gy, sz, sz);
+      const rv = Math.random() < 0.5 ? 215 : 240;
+      rgc.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rgc.fillRect(gx, gy, sz, sz);
     }
-    // Tire wear tracks
-    rc.fillStyle = 'rgba(70,66,60,0.11)';
-    rc.fillRect(92, 0, 34, 512);
-    rc.fillRect(156, 0, 34, 512);
-    rc.fillRect(322, 0, 34, 512);
-    rc.fillRect(386, 0, 34, 512);
-    // Symmetric crisp shoulder lines
-    rc.fillStyle = '#e0b83e';
-    rc.fillRect(20, 0, 11, 512);
-    rc.fillRect(481, 0, 11, 512);
-    // Crisp dashed lane divider
-    rc.fillStyle = 'rgba(244,212,102,0.88)';
+    // Tire wear darkened tracks (dual lanes, slightly glossier!)
+    [98, 166, 312, 380].forEach((tx) => {
+      const grad = rc.createLinearGradient(tx - 16, 0, tx + 38, 0);
+      grad.addColorStop(0, 'rgba(18,20,24,0)');
+      grad.addColorStop(0.5, 'rgba(18,20,24,0.28)');
+      grad.addColorStop(1, 'rgba(18,20,24,0)');
+      rc.fillStyle = grad;
+      rc.fillRect(tx - 16, 0, 54, 512);
+      rgc.fillStyle = 'rgba(150,150,150,0.45)';
+      rgc.fillRect(tx - 6, 0, 34, 512);
+    });
+    // Subtle road cracks
+    rc.strokeStyle = 'rgba(16,18,22,0.48)';
+    rc.lineWidth = 1.6;
+    for (let c = 0; c < 6; c++) {
+      let cx = 60 + Math.random() * 392;
+      let cy = Math.random() * 512;
+      rc.beginPath();
+      rc.moveTo(cx, cy);
+      for (let s = 0; s < 5; s++) {
+        cx += (Math.random() - 0.5) * 26;
+        cy += 10 + Math.random() * 20;
+        rc.lineTo(cx, cy);
+      }
+      rc.stroke();
+    }
+    // Bridge expansion joint strips
+    rc.fillStyle = 'rgba(20,24,28,0.68)';
+    rc.fillRect(0, 0, 512, 6);
+    rc.fillRect(0, 254, 512, 5);
+    // Symmetric crisp amber shoulder lines
+    rc.fillStyle = '#e5b02f';
+    rc.fillRect(18, 0, 12, 512);
+    rc.fillRect(482, 0, 12, 512);
+    // Crisp white dashed center divider
+    rc.fillStyle = 'rgba(232,238,244,0.92)';
     for (let y = 0; y < 512; y += 128) {
-      rc.fillRect(251, y + 18, 10, 68);
+      rc.fillRect(250, y + 20, 12, 68);
     }
+
     const roadTex = new THREE.CanvasTexture(roadCanvas);
     roadTex.wrapS = THREE.RepeatWrapping;
     roadTex.wrapT = THREE.RepeatWrapping;
-    roadTex.repeat.set(1, 21);
+    roadTex.repeat.set(1, 18);
     roadTex.colorSpace = THREE.SRGBColorSpace;
+    roadTex.anisotropy = 4;
     this.roadTex = roadTex;
+
+    const roughTex = new THREE.CanvasTexture(roughCanvas);
+    roughTex.wrapS = THREE.RepeatWrapping;
+    roughTex.wrapT = THREE.RepeatWrapping;
+    roughTex.repeat.set(1, 18);
+    this.roughTex = roughTex;
 
     const roadMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(GAME.ROAD_HALF_W * 2 + 0.9, 195),
-      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({
+        map: roadTex,
+        roughnessMap: roughTex,
+        bumpMap: roadTex,
+        bumpScale: 0.045,
+        roughness: 0.9,
+        metalness: 0.04,
+      })
     );
     roadMesh.rotation.x = -Math.PI / 2;
     roadMesh.position.set(0, 0, -76);
+    roadMesh.receiveShadow = true;
     this.scene.add(roadMesh);
 
-    // Bright sea-blue valley backdrop below elevated highway
+    // Rich deep river/sea backdrop below elevated highway
     const water = new THREE.Mesh(
       new THREE.PlaneGeometry(280, 260),
-      new THREE.MeshBasicMaterial({ color: '#4f7fa3' })
+      new THREE.MeshBasicMaterial({ color: '#2b5d82' })
     );
     water.rotation.x = -Math.PI / 2;
     water.position.set(0, -14, -76);
     this.scene.add(water);
 
+    // Panelled rough concrete guardrail texture
+    const concC = document.createElement('canvas');
+    concC.width = 256;
+    concC.height = 128;
+    const cc = concC.getContext('2d');
+    cc.fillStyle = '#7b8288';
+    cc.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 800; i++) {
+      const a = 0.04 + Math.random() * 0.06;
+      cc.fillStyle = Math.random() < 0.5 ? `rgba(220,224,228,${a})` : `rgba(38,42,46,${a})`;
+      cc.fillRect(Math.random() * 256, Math.random() * 128, 3, 3);
+    }
+    cc.fillStyle = 'rgba(30,34,38,0.35)';
+    cc.fillRect(0, 0, 4, 128);
+    cc.fillRect(126, 0, 4, 128);
+    const concTex = new THREE.CanvasTexture(concC);
+    concTex.wrapS = THREE.RepeatWrapping;
+    concTex.wrapT = THREE.RepeatWrapping;
+    concTex.repeat.set(22, 1);
+    concTex.colorSpace = THREE.SRGBColorSpace;
+
     // Clean symmetric concrete highway guardrails + coping cap on BOTH sides
-    const railGeo = new THREE.BoxGeometry(0.62, 0.92, 195);
-    const railMat = new THREE.MeshStandardMaterial({ color: '#8f9396', roughness: 0.78 });
-    const capGeo = new THREE.BoxGeometry(0.74, 0.16, 195);
-    const capMat = new THREE.MeshStandardMaterial({ color: '#cfd3d6', roughness: 0.65 });
+    const railGeo = new THREE.BoxGeometry(0.62, 0.96, 195);
+    const railMat = new THREE.MeshStandardMaterial({
+      map: concTex,
+      bumpMap: concTex,
+      bumpScale: 0.03,
+      roughness: 0.84,
+    });
+    const capGeo = new THREE.BoxGeometry(0.76, 0.16, 195);
+    const capMat = new THREE.MeshStandardMaterial({ color: '#b9c0c7', roughness: 0.72 });
     [-GAME.ROAD_HALF_W - 0.55, GAME.ROAD_HALF_W + 0.55].forEach((x) => {
       const r = new THREE.Mesh(railGeo, railMat);
-      r.position.set(x, 0.46, -76);
+      r.position.set(x, 0.48, -76);
+      r.castShadow = true;
+      r.receiveShadow = true;
       const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(x, 0.98, -76);
+      cap.position.set(x, 1.0, -76);
+      cap.receiveShadow = true;
       this.scene.add(r, cap);
     });
 
@@ -486,6 +596,9 @@ export class LastLaneGame {
     soldierPools.forEach((m) => {
       m.count = 0;
       m.frustumCulled = false;
+      if (m !== this.soldierFlashes && m !== this.soldierShadows) {
+        m.castShadow = true;
+      }
       this.scene.add(m);
     });
 
@@ -577,6 +690,9 @@ export class LastLaneGame {
     zombiePools.forEach((m) => {
       m.count = 0;
       m.frustumCulled = false;
+      if (m !== this.zombieEyes && m !== this.zombieShadows) {
+        m.castShadow = true;
+      }
       this.scene.add(m);
     });
 
@@ -690,6 +806,9 @@ export class LastLaneGame {
     );
     g.visible = false;
     this.bossMesh = g;
+    this.bossMesh.traverse((o) => {
+      if (o.isMesh) o.castShadow = true;
+    });
     this.scene.add(g);
   }
 
@@ -842,6 +961,18 @@ export class LastLaneGame {
       this._syncMuteIcon();
     });
 
+    if (this.ui.gfxBtn) {
+      this.ui.gfxBtn.addEventListener('click', () => {
+        sfx.unlock();
+        sfx.click();
+        this.gfxQuality = this.gfxQuality === 'high' ? 'low' : 'high';
+        this.save.gfxQuality = this.gfxQuality;
+        persistSave(this.save);
+        this._applyGfxQuality();
+        this._showToast(this.gfxQuality === 'high' ? 'GRAPHICS: HD (SHADOWS ON)' : 'GRAPHICS: SD (FAST MODE)', 'wave', 1.2);
+      });
+    }
+
     this.ui.homeBtn.addEventListener('click', () => {
       sfx.click();
       this.returnToMenu();
@@ -921,6 +1052,24 @@ export class LastLaneGame {
       : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>';
   }
 
+  _applyGfxQuality() {
+    const hi = this.gfxQuality === 'high';
+    if (this.renderer) {
+      this.renderer.shadowMap.enabled = hi;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hi ? 1.75 : 1.0));
+    }
+    if (this.sunLight) {
+      this.sunLight.castShadow = hi;
+    }
+    if (this.soldierShadows) this.soldierShadows.visible = !hi;
+    if (this.zombieShadows) this.zombieShadows.visible = !hi;
+    if (this.ui.gfxBtn) {
+      this.ui.gfxBtn.textContent = hi ? 'HD' : 'SD';
+      this.ui.gfxBtn.classList.toggle('hd', hi);
+      this.ui.gfxBtn.title = hi ? 'Graphics: High (shadows ON)' : 'Graphics: Performance (shadows OFF)';
+    }
+  }
+
   _diff() {
     return DIFFICULTY_MODES[this.difficultyId] || DIFFICULTY_MODES.hard;
   }
@@ -994,6 +1143,11 @@ export class LastLaneGame {
       b.labelEntry.tex.dispose();
     }
     this.barrels = [];
+    for (const p of this.pickups) {
+      this.pickupGroup.remove(p.mesh);
+      if (p.labelTex) p.labelTex.dispose();
+    }
+    this.pickups = [];
     this.zombies = [];
     this.bullets = [];
     this.particles = [];
@@ -1001,7 +1155,9 @@ export class LastLaneGame {
     this.boss = null;
     this.bossMesh.visible = false;
     this.toastTimer = 0;
+    this.dragHintTimer = 0;
     if (this.ui.toastBanner) this.ui.toastBanner.classList.add('hidden');
+    if (this.ui.dragHint) this.ui.dragHint.classList.add('hidden');
   }
 
   _showToast(text, kind = 'wave', duration = 1.5) {
@@ -1033,6 +1189,7 @@ export class LastLaneGame {
     this.reviveUsed = false;
     this.doubleUsed = false;
     this.contactCooldown = 0;
+    this.dragHintTimer = 2.8;
     this.screen = 'play';
 
     this.ui.menuOverlay.classList.add('hidden');
@@ -1042,6 +1199,10 @@ export class LastLaneGame {
     this.ui.bossHud.classList.add('hidden');
     this.ui.hud.classList.remove('hidden');
     this.ui.homeBtn.classList.remove('hidden');
+    if (this.ui.dragHint) {
+      this.ui.dragHint.classList.remove('hidden');
+      this.ui.dragHint.style.opacity = '1';
+    }
     if (this.ui.modePill) {
       this.ui.modePill.textContent = diff.label;
       this.ui.modePill.className = `mode-pill ${diff.id}`;
@@ -1169,13 +1330,16 @@ export class LastLaneGame {
     sprite.position.set(0, ev.kind === 'tnt' ? 2.15 : 0.72, ev.kind === 'tnt' ? 0 : 0.72);
 
     grp.add(sprite);
+    grp.traverse((o) => {
+      if (o.isMesh) o.castShadow = true;
+    });
     grp.position.set(ev.x, 0, GAME.SPAWN_Z);
     this.barrelGroup.add(grp);
 
     const barrel = {
       x: ev.x,
       z: GAME.SPAWN_Z,
-      r: 1.05,
+      r: 0.9,
       kind: ev.kind,
       value: ev.value,
       hp: ev.hp,
@@ -1188,6 +1352,50 @@ export class LastLaneGame {
     };
     drawBarrelCanvas(labelEntry, barrel);
     this.barrels.push(barrel);
+  }
+
+  _spawnWeaponPickup(x, z, weaponId) {
+    const w = WEAPONS[weaponId];
+    const grp = new THREE.Group();
+    const crateMat = new THREE.MeshStandardMaterial({
+      color: w.color,
+      roughness: 0.28,
+      metalness: 0.35,
+      emissive: w.color,
+      emissiveIntensity: 0.55,
+    });
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.62, 0.92), crateMat);
+    crate.position.y = 0.55;
+    crate.castShadow = true;
+    grp.add(crate);
+
+    const entry = makeTextTexture(256, 96);
+    entry.ctx.clearRect(0, 0, 256, 96);
+    entry.ctx.fillStyle = 'rgba(12,18,26,0.9)';
+    entry.ctx.beginPath();
+    entry.ctx.roundRect(8, 8, 240, 80, 18);
+    entry.ctx.fill();
+    entry.ctx.strokeStyle = w.color;
+    entry.ctx.lineWidth = 6;
+    entry.ctx.stroke();
+    entry.ctx.textAlign = 'center';
+    entry.ctx.textBaseline = 'middle';
+    entry.ctx.fillStyle = '#ffffff';
+    entry.ctx.font = '900 22px system-ui, sans-serif';
+    entry.ctx.fillText('PICK UP', 128, 34);
+    entry.ctx.fillStyle = w.color;
+    entry.ctx.font = '900 32px system-ui, sans-serif';
+    entry.ctx.fillText(w.label, 128, 66);
+    entry.tex.needsUpdate = true;
+
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: entry.tex, transparent: true }));
+    spr.scale.set(2.0, 0.76, 1);
+    spr.position.set(0, 1.48, 0);
+    grp.add(spr);
+
+    grp.position.set(x, 0, z);
+    this.pickupGroup.add(grp);
+    this.pickups.push({ x, z, weaponId, mesh: grp, crate, labelTex: entry.tex, alive: true });
   }
 
   _spawnHorde(ev) {
@@ -1551,16 +1759,19 @@ export class LastLaneGame {
         const lvl = this.save.armory[item.id] || 0;
         const capped = lvl >= cap;
         const displayCap = Math.max(cap, lvl);
+        const pct = Math.min(100, Math.round((lvl / Math.max(1, displayCap)) * 100));
         const cost = armoryCost(item, lvl);
         const ok = !capped && this.save.coins >= cost;
         const row = document.createElement('div');
         row.className = 'ws-row';
         row.innerHTML = `
-          <div>
+          <div class="ws-icon">${ARMORY_ICONS[item.id] || ''}</div>
+          <div class="ws-info">
             <div class="ws-name">${item.name} <span class="ws-lvl">Lv.${lvl}/${displayCap}</span></div>
             <div class="ws-desc">${item.desc}</div>
+            <div class="ws-bar"><div class="ws-bar-fill" style="width:${pct}%"></div></div>
           </div>
-          <button type="button" class="ws-buy" ${ok ? '' : 'disabled'}>${capped ? `CAP S${stage}` : `● ${cost}`}</button>
+          <button type="button" class="ws-buy" ${ok ? '' : 'disabled'}>${capped ? `CAP S${stage}` : `<span class="coin-dot"></span>${cost}`}</button>
         `;
         row.querySelector('button').addEventListener('click', () => {
           if (!ok) return;
@@ -1595,13 +1806,24 @@ export class LastLaneGame {
         this.ui.toastBanner.classList.add('hidden');
       }
     }
+    if (this.dragHintTimer > 0 && this.ui.dragHint) {
+      this.dragHintTimer = Math.max(0, this.dragHintTimer - dt);
+      if (this.dragHintTimer < 0.7) {
+        this.ui.dragHint.style.opacity = `${Math.max(0, this.dragHintTimer / 0.7)}`;
+      }
+      if (this.dragHintTimer === 0) {
+        this.ui.dragHint.classList.add('hidden');
+      }
+    }
 
     const speedModeMult = SPEED_MODES[this.speedIdx]?.mult || 1.0;
     const activeScroll =
       this.screen === 'play'
         ? (this.boss ? 2.8 : this.scrollSpeed * this.waveSpeedMul) * speedModeMult
         : 6.2;
-    this.roadTex.offset.y += (activeScroll / 195) * 21 * dt;
+    const roadDelta = (activeScroll / 195) * 18 * dt;
+    this.roadTex.offset.y += roadDelta;
+    if (this.roughTex) this.roughTex.offset.y += roadDelta;
 
     for (const sp of this.scrollProps) {
       sp.obj.position.z += activeScroll * dt;
@@ -1723,13 +1945,13 @@ export class LastLaneGame {
       if (b.pop > 0) b.pop = Math.max(0, b.pop - dt * 7);
       if (b.hitMat && b.kind !== 'tnt') {
         b.hitMat.emissive.set('#e03028');
-        b.hitMat.emissiveIntensity = b.pop * 0.95;
+        b.hitMat.emissiveIntensity = b.pop * 0.52;
       }
       const sc = 1 + b.pop * 0.15;
       b.mesh.position.set(b.x, 0, b.z);
       b.mesh.scale.set(sc, sc, sc);
 
-      if (b.alive && Math.abs(b.z - GAME.PLAYER_Z) < 1.15 && Math.abs(b.x - this.playerX) < 1.45) {
+      if (b.alive && Math.abs(b.z - GAME.PLAYER_Z) < 1.15 && Math.abs(b.x - this.playerX) < 1.4) {
         // Player crashed into an unbroken tire wall — real harsh penalty!
         if (b.kind !== 'tnt') {
           const diff = this._diff();
@@ -1749,6 +1971,27 @@ export class LastLaneGame {
         this.barrelGroup.remove(b.mesh);
         b.labelEntry.tex.dispose();
         this.barrels.splice(i, 1);
+      }
+    }
+
+    // Move weapon pickup crates (prevents stray bullets from forcibly overwriting Rocket!)
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      p.z += activeScroll * 0.9 * dt;
+      p.mesh.position.set(p.x, Math.abs(Math.sin(this.time * 5.2)) * 0.14, p.z);
+      p.crate.rotation.y += dt * 2.4;
+      if (p.alive && Math.abs(p.z - GAME.PLAYER_Z) < 1.15 && Math.abs(p.x - this.playerX) < 1.35) {
+        this.weaponId = p.weaponId;
+        this.weaponTimer = WEAPONS[p.weaponId].duration;
+        this._spawnParticles(p.x, 1.0, p.z, WEAPONS[p.weaponId].color, 14, 6);
+        this._showToast(`EQUIPPED ${WEAPONS[p.weaponId].label}!`, 'good', 1.25);
+        sfx.barrelBreak();
+        p.alive = false;
+      }
+      if (!p.alive || p.z > 10) {
+        this.pickupGroup.remove(p.mesh);
+        if (p.labelTex) p.labelTex.dispose();
+        this.pickups.splice(i, 1);
       }
     }
 
@@ -1818,8 +2061,13 @@ export class LastLaneGame {
               if (b.kind === 'tnt') {
                 this._explodeAt(b.x, b.z, 5.2, 16 + this.stage * 5, '#ff5e3a');
               } else if (b.kind === 'weapon') {
-                this.weaponId = b.value;
-                this.weaponTimer = WEAPONS[b.value].duration;
+                if (this.weaponId === 'rifle') {
+                  this.weaponId = b.value;
+                  this.weaponTimer = WEAPONS[b.value].duration;
+                  this._showToast(`EQUIPPED ${WEAPONS[b.value].label}!`, 'good', 1.25);
+                } else {
+                  this._spawnWeaponPickup(b.x, b.z, b.value);
+                }
                 this._spawnParticles(b.x, 1.1, b.z, WEAPONS[b.value].color, 14, 6);
                 sfx.barrelBreak();
               } else if (b.kind === 'squad') {
@@ -2210,7 +2458,7 @@ export class LastLaneGame {
       const fl = this.boss.flash;
       if (fl > 0.05) {
         this.bossSkinMat.emissive.set('#ff5a1f');
-        this.bossSkinMat.emissiveIntensity = fl * 0.95;
+        this.bossSkinMat.emissiveIntensity = fl * 0.52;
         this.bossPantsMat.emissive.set('#ff451a');
         this.bossPantsMat.emissiveIntensity = fl * 0.72;
       } else {
