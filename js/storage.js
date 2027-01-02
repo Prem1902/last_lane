@@ -7,6 +7,7 @@ const DEFAULTS = {
   muted: false,
   adsWatched: 0,
   lossStreak: 0,
+  gfxQuality: 'high',
   difficulty: 'hard',
   armory: {
     damage: 0,

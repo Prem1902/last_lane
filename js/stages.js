@@ -1,6 +1,6 @@
 // Multi-wave escalating stage timeline generator (3 waves + Bridge Boss)
 // Scales cleanly across Easy, Medium, and Hard (Hard matches v3 tuning 1:1).
-import { GAME, DIFFICULTY_MODES } from './config.js?v=6';
+import { GAME, DIFFICULTY_MODES } from './config.js?v=7';
 
 function rand(min, max) {
   return min + Math.random() * (max - min);
@@ -106,7 +106,7 @@ export function buildStagePlan(stage, difficultyId = 'hard') {
   );
   pushHorde(372, 4 + Math.floor(stage * 1.1), 'brute', 3.0, 6.2, 0);
   pushHorde(390, 16 + stage * 3, 'runner', 3.4, 1.55, 0);
-  pushBarrel(406, 1.4, 'weapon', 30 + stage * 9, 'minigun');
+  pushBarrel(406, 1.9, 'weapon', 30 + stage * 9, 'minigun');
 
   // Extra marathon segment for higher stages
   let cursor = 432;

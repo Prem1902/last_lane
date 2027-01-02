@@ -1,4 +1,4 @@
-import { LastLaneGame } from './engine3d.js?v=6';
+import { LastLaneGame } from './engine3d.js?v=7';
 
 const el = (id) => document.getElementById(id);
 
@@ -13,11 +13,13 @@ const ui = {
   speedBtn: el('speed-btn'),
   toastBanner: el('toast-banner'),
   modePill: el('mode-pill'),
+  dragHint: el('drag-hint'),
   bossHud: el('boss-hud'),
   bossHpFill: el('boss-hp-fill'),
   bossHpText: el('boss-hp-text'),
   redFlash: el('red-flash'),
   blueFlash: el('blue-flash'),
+  gfxBtn: el('gfx-btn'),
   muteBtn: el('mute-btn'),
   homeBtn: el('home-btn'),
 
